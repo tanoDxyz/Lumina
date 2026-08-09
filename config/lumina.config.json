@@ -1,0 +1,13 @@
+{
+  "host": "0.0.0.0",
+  "port": 8080,
+  "ssl": {
+    "enabled": false,
+    "certFile": "certs/dev-cert.pem",
+    "keyFile": "certs/dev-key.pem",
+    "passphrase": ""
+  },
+  "tickIntervalMs": 1000,
+  "logLevel": "info",
+  "staticRoot": "www"
+}

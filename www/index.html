@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Lumina — Phase 0</title>
+  <style>
+    /* ===================================================================
+       DEFAULT WIDGET STYLING -- a separate concern from lumina::style::
+       Theme (see Theme.h's own doc comment: Theme is a C++ struct read
+       directly into each Style at render time, deliberately NOT a CSS
+       custom-property/var() indirection -- that stays exactly as it is;
+       an app that wants runtime theme switching still builds a second
+       Theme instance and re-renders, same as gallery_example.cpp's own
+       theme card does). What lives here answers a different question:
+       what does a widget look like when an app hasn't styled it AT ALL --
+       a bare `Button("id", "label")` with zero `.style()` calls, exactly
+       what every single-widget example in examples/ builds. Previously
+       "whatever the browser's UA stylesheet does with a bare <button>/
+       <input>/...", which is to say: unstyled, and in a couple of cases
+       (Chip, Badge, Divider, Dialog's panel, ListView) actually invisible
+       -- no background/border/color of any kind was ever set anywhere.
+       These rules give every widget a real, deliberate default look
+       instead, using CSS custom properties that flip automatically with
+       the OS/browser's own light/dark preference (`prefers-color-scheme`)
+       -- no server round trip, no JS, works before the WebSocket even
+       connects. An app that DOES call `.style()` is completely unaffected:
+       inline `style="..."` (however Style::toCss() built it) always wins
+       the cascade over an external stylesheet rule regardless of
+       specificity, so every property below is silently overridden the
+       moment a caller sets the real thing. Each widget's own root element
+       (occasionally a sub-element too, e.g. Tabs' header/buttons) carries
+       a `class="lumina-<kind>"` hook for exactly this purpose -- see each
+       widget's own .cpp for where it's added.
+
+       Color values below are copied by value from the two canonical
+       palettes already used consistently elsewhere in this repo: DARK
+       matches lumina::style::Theme{}'s own field defaults (Theme.h) --
+       the one deliberate exception is --lumina-primary, which uses
+       Theme.h's real amber (#EEAE5C), not the toolkit-blue
+       figma-plugin/code.js substitutes for its own mockups (see that
+       file's header comment for why it departs). LIGHT matches the second
+       palette gallery_example.cpp's makeLightTheme() and figma-plugin/
+       code.js's LIGHT_THEME both already build, byte-for-byte -- there's
+       no light Theme.h field default to copy from (Theme{} only ships the
+       one, dark, palette), so this is the de facto canonical light
+       variant this repo has settled on everywhere else already.
+
+       color-mix()/light-dark() are modern CSS (Safari 16.2+/Chrome 111+/
+       Firefox 113+, 2023+) -- used below to lighten --lumina-primary for
+       gradients/hover instead of hand-picking a second hardcoded shade
+       per theme (the way figma-plugin/code.js's own `lighten()` helper
+       has to, since it has no such function available in a plugin
+       sandbox). Acceptable here: this is a portfolio/demo project, not
+       something with a committed legacy-browser support matrix. */
+    :root {
+      /* Tells the browser to render its own native UI chrome (scrollbars,
+         and -- the reason this is here -- the calendar/clock icon inside
+         <input type="date">/<input type="time">, see DatePicker.cpp/
+         TimePicker.cpp) to match this theme, not necessarily the OS's own.
+         Without it, Chrome always draws that icon black, which is
+         essentially invisible against --lumina-bg's dark background. */
+      color-scheme: dark;
+      --lumina-bg: #12161a;
+      --lumina-surface: #1c2126;
+      --lumina-text: #e9ebe6;
+      --lumina-text-muted: #a7afa6;
+      --lumina-border: #3a4048;
+      /* Toolkit blue, not Theme.h's actual amber (#EEAE5C) -- matches
+         figma-plugin/code.js's own DARK_THEME.primary substitution (see
+         that file's header comment for the JavaFX/Qt-accent rationale),
+         which is the accent this whole default styling pass is built to
+         match. Theme.h's real field default stays amber; only this
+         zero-config fallback layer uses blue. */
+      --lumina-primary: #4c8dff;
+      --lumina-danger: #e05a5a;
+      --lumina-primary-grad: linear-gradient(135deg, var(--lumina-primary), color-mix(in srgb, var(--lumina-primary) 70%, white));
+      --lumina-primary-glow: color-mix(in srgb, var(--lumina-primary) 35%, transparent);
+      --lumina-primary-ring: color-mix(in srgb, var(--lumina-primary) 25%, transparent);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --lumina-bg: #f4f3f0;
+        --lumina-surface: #ffffff;
+        --lumina-text: #1a1c1a;
+        --lumina-text-muted: #5a605c;
+        --lumina-border: #d8d6d0;
+        --lumina-primary: #1565c0;
+        --lumina-danger: #c62828;
+      }
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: var(--lumina-bg);
+      color: var(--lumina-text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2.5rem;
+      min-height: 100vh;
+      margin: 0;
+      /* min-height + padding, not a fixed height -- #item-list can grow
+         without limit as items are added, and a fixed 100vh would clip it
+         instead of letting the page scroll. */
+      padding: 3rem 0 4rem;
+      box-sizing: border-box;
+    }
+    #counter { font-size: 4rem; font-variant-numeric: tabular-nums; text-align: center; }
+    #status { position: fixed; top: 1rem; left: 1rem; font-size: 0.8rem; color: var(--lumina-text-muted); }
+
+    /* Everything about #app-root and everything inside it (gap, alignment,
+       background, border, padding, colors, corner radius...) is still
+       whatever lumina::style::Style/Theme an app explicitly builds,
+       generated server-side and sent as each element's own inline
+       `style="..."` attribute -- see any file in examples/. What's below
+       is only ever a fallback for what an app's inline style doesn't
+       cover: the default look for a widget nobody styled, plus a cross-
+       browser font/sizing reset and the handful of pseudo-classes/
+       @keyframes no inline style can ever express (:hover, :focus,
+       :checked, ::before/::after, animation). */
+    #item-list { width: 12rem; }
+    button, select, input, textarea { font: inherit; font-size: 1rem; }
+    button { cursor: pointer; }
+    button:hover { filter: brightness(1.15); }
+
+    /* ---- Button, and anything reusing its look (Menu's trigger) ------ */
+    .lumina-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 999px;
+      padding: 0.6em 1.4em;
+      font-weight: 600;
+      color: var(--lumina-bg);
+      background: var(--lumina-primary-grad);
+      box-shadow: 0 4px 14px var(--lumina-primary-glow);
+      transition: filter 0.15s, transform 0.1s;
+    }
+    .lumina-button:active { transform: scale(0.97); }
+    .lumina-menu-trigger::after { content: "\25be"; margin-left: 0.5em; }
+
+    /* ---- Link --------------------------------------------------------- */
+    .lumina-link { color: var(--lumina-primary); font-weight: 600; text-decoration: none; }
+    .lumina-link:hover { text-decoration: underline; }
+
+    /* ---- Text/number/textarea inputs, and Picker's <select> -- same
+       currentColor-relative treatment as every other "neutral chrome"
+       rule in this file (see the big comment above .lumina-dialog-panel/
+       .lumina-menu-panel for the full reasoning) -- no explicit `color:`
+       either, letting it inherit whatever's actually ambient. ---------- */
+    .lumina-input, .lumina-select {
+      display: block;
+      box-sizing: border-box;
+      background: color-mix(in srgb, currentColor 6%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+      border-radius: 8px;
+      padding: 0.6em 0.8em;
+    }
+    .lumina-input:focus, .lumina-select:focus {
+      outline: none;
+      border-color: var(--lumina-primary);
+      box-shadow: 0 0 0 3px var(--lumina-primary-ring);
+    }
+
+    /* ---- ColorPicker -- deliberately its own class, not .lumina-input:
+       <input type="color"> renders as a small clickable swatch in every
+       browser, not a text box, so the same padding/border-radius/focus
+       ring built for a text field would look wrong regardless of theme.
+       This just gives the native swatch a comfortable size and a border
+       that reads against the page background; the swatch's own fill
+       color always comes from `value`, never from this rule. ----------- */
+    .lumina-colorpicker {
+      width: 48px;
+      height: 36px;
+      padding: 2px;
+      border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+      border-radius: 8px;
+      background: none;
+      cursor: pointer;
+    }
+    .lumina-colorpicker:focus {
+      outline: none;
+      border-color: var(--lumina-primary);
+      box-shadow: 0 0 0 3px var(--lumina-primary-ring);
+    }
+
+    /* ---- Slider -- a real filled track needs a real stylesheet rule:
+       inline style can express *that* the track has a gradient, but the
+       fraction it's filled to has to come from somewhere per-instance.
+       --lumina-fill (a plain 0%-100% custom property, set inline by
+       Slider::build() itself -- see Slider.cpp) is that per-instance
+       value; this rule is what actually draws the track from it. ------- */
+    .lumina-slider {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      /* Filled portion stays the absolute --lumina-primary (a deliberate
+         brand accent, same as Button/Switch's on-state); the *unfilled*
+         remainder is currentColor-relative, same neutral-chrome reasoning
+         as everywhere else in this file. */
+      background: linear-gradient(to right, var(--lumina-primary) var(--lumina-fill, 0%), color-mix(in srgb, currentColor 25%, transparent) var(--lumina-fill, 0%));
+    }
+    .lumina-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    .lumina-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    .lumina-slider::-moz-range-track { background: transparent; }
+
+    /* ---- Checkbox, RadioGroup -- native check/radio shapes are already
+       right; accent-color just tints them instead of a full custom
+       pseudo-element rebuild (Switch, below, needs the full rebuild --
+       there's no native shape that looks like an iOS-style track). ----- */
+    .lumina-checkbox, .lumina-radio-option {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+      cursor: pointer;
+    }
+    .lumina-checkbox input[type="checkbox"],
+    .lumina-radio-option input[type="radio"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--lumina-primary);
+      cursor: pointer;
+    }
+
+    /* ---- Switch -- see Switch.cpp's own comment: this is exactly the
+       "generated CSS class instead of only inline declarations" case it
+       was written anticipating. appearance:none discards the native
+       checkbox box entirely; the track/thumb are drawn from scratch via
+       background + a ::before circle, moved on :checked. ---------------- */
+    .lumina-switch { display: inline-flex; align-items: center; gap: 0.6em; cursor: pointer; }
+    .lumina-switch input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      /* Off-state track: currentColor-relative, same reasoning as every
+         other neutral-chrome rule in this file -- the checked/on state
+         just below stays on the absolute --lumina-primary-grad, since
+         that one's a deliberate brand accent, not neutral chrome. */
+      background: color-mix(in srgb, currentColor 25%, transparent);
+      cursor: pointer;
+      transition: background 0.15s;
+      vertical-align: middle;
+    }
+    .lumina-switch input[type="checkbox"]::before {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      transition: transform 0.15s;
+    }
+    .lumina-switch input[type="checkbox"]:checked { background: var(--lumina-primary-grad); }
+    .lumina-switch input[type="checkbox"]:checked::before { transform: translateX(18px); }
+
+    /* ---- Chip, Badge, Avatar -- small filled/pill "chrome" shapes -----
+       Chip is neutral surface chrome (same currentColor-relative
+       reasoning as the block below) -- Badge/Avatar are deliberate brand/
+       semantic accents (a "danger" pill, a primary-gradient circle) and
+       stay on the absolute --lumina-* variables on purpose, matching
+       Button/the active Tab. ------------------------------------------- */
+    .lumina-chip { background: color-mix(in srgb, currentColor 8%, transparent); border: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+    .lumina-badge { background: var(--lumina-danger); color: #fff; font-weight: 600; }
+    .lumina-avatar { background: var(--lumina-primary-grad); color: var(--lumina-bg); font-weight: 700; }
+
+    /* ---- ProgressBar, Spinner -- see each's own .cpp: the *shape* (size,
+       radius, animation) is still computed inline per-instance from
+       sizePx/heightPx; only the *color* fallback for an unstyled instance
+       (track/fill/ring) is a plain var() reference living in the inline
+       string itself -- see ProgressBar::build()/Spinner::build(). Nothing
+       to add here beyond the already-existing #lumina-spin keyframes. --- */
+
+    /* ---- Dialog panel, Menu panel, ListView, Expansion header, Divider,
+       Table's th/zebra rows -- "neutral chrome" sub-elements, all sharing
+       the same currentColor-relative treatment and the same reason for
+       it: an app with its OWN independent theme system (a runtime Theme
+       picker driving inline styles, e.g. gallery_example.cpp's "Theme"
+       card) can easily disagree with whatever the OS/browser's own
+       prefers-color-scheme happens to be, and none of these carry a full
+       inline background of their own even in an otherwise fully-styled
+       app (Table.cpp's <th>/<tr>, Menu's dropdown panel, ListView's own
+       background, Expansion's header, Dialog's panel -- none of their
+       *callers* typically style them directly, since they read as pure
+       structural chrome, not a widget's own "make it look like X" knob).
+       Left on an absolute --lumina-surface/--lumina-border, any one of
+       them would render in the OS's theme, floating inside a page
+       actually rendered in the app's *different* chosen theme -- a chunk
+       of the wrong-theme's surface color sitting in the middle of the
+       page, which is exactly the "dark space in light mode" bug this
+       replaces. color-mix(in srgb, currentColor N%, transparent) sidesteps
+       the whole problem: it's a small tint of whatever foreground color is
+       *actually* in effect at that point in the tree, wherever it came
+       from (an inherited --lumina-text, or an app's own inline
+       color:theme.text), so it always reads as "a bit darker/lighter than
+       whatever's already here" instead of asserting an unrelated absolute
+       color. No explicit `color:` on the panels below either, for the
+       same reason -- inheriting whatever's already ambient is more
+       correct than asserting --lumina-text again. -------------------- */
+    .lumina-dialog-panel, .lumina-menu-panel {
+      background: color-mix(in srgb, currentColor 10%, transparent);
+      backdrop-filter: blur(12px);
+      border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .lumina-menu-panel { border-radius: 10px; }
+    .lumina-divider { background: color-mix(in srgb, currentColor 25%, transparent); }
+    .lumina-image { border-radius: 10px; }
+    .lumina-table { background: color-mix(in srgb, currentColor 4%, transparent); border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 10px; border-collapse: collapse; }
+    .lumina-table th { background: color-mix(in srgb, currentColor 6%, transparent); }
+    .lumina-table tbody tr:nth-child(even) { background: color-mix(in srgb, currentColor 5%, transparent); }
+    /* min-width, not just background/border: every one of ListView's own
+       children is position:absolute (see ListView.cpp -- that's the
+       virtualization itself, the DOM node pool stays fixed regardless of
+       item count), which means none of them contribute anything to this
+       element's own intrinsic/shrink-to-fit width. Harmless whenever
+       ListView has width-establishing siblings (a label above it, a
+       Card wrapping it) to size the shared container instead -- but as
+       the *only* child of a shrink-wrapped flex column (body's own
+       `align-items:center` makes an unstyled Column size to its content,
+       see www's own body rule above), nothing is left to establish any
+       width at all, and the whole chain collapses toward 0. A fixed
+       min-width (not a percentage -- 100% of a container that's itself
+       trying to shrink-wrap around this same element is circular, and
+       resolves back to auto) guarantees a sane default either way. */
+    .lumina-listview { background: color-mix(in srgb, currentColor 4%, transparent); border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 10px; min-width: 320px; }
+
+    /* ---- Tabs -- macOS-style segmented control: a rounded track behind
+       every tab button, the active one riding on top as its own pill.
+       Tabs::build() no longer inlines border-bottom/opacity for the
+       active/inactive distinction (see Tabs.cpp) -- that distinction is
+       entirely these two classes now, applied per-button. The *inactive*
+       track/text below are currentColor-relative for the exact same
+       dual-theme-source reason as Divider/Table above; the *active* pill
+       further down stays on --lumina-primary deliberately -- that one's
+       supposed to read as a fixed brand accent, not blend in. ---------- */
+    .lumina-tabs-header {
+      display: inline-flex;
+      gap: 2px;
+      padding: 3px;
+      background: color-mix(in srgb, currentColor 6%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+      border-radius: 999px;
+    }
+    .lumina-tab-btn { background: none; border-radius: 999px; padding: 0.45em 1.1em; color: color-mix(in srgb, currentColor 65%, transparent); transition: background 0.15s, color 0.15s; }
+    .lumina-tab-btn-active {
+      background: var(--lumina-primary-grad);
+      color: var(--lumina-bg);
+      font-weight: 700;
+      box-shadow: 0 2px 8px var(--lumina-primary-glow);
+    }
+
+    /* ---- Expansion header -- a surface panel, not bare/transparent --
+       currentColor-relative, same "neutral chrome" reasoning as the
+       Dialog/Menu/ListView/Table/Tabs/Divider block above (this rule just
+       lives further down the file since Expansion wasn't added to that
+       sweep originally -- same fix, same cause: an app-managed theme and
+       the OS/browser's own prefers-color-scheme can disagree, and nothing
+       about Expansion's own header carries an inline background even in
+       an otherwise fully-styled app). --------------------------------- */
+    .lumina-expansion-header {
+      background: color-mix(in srgb, currentColor 6%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+      border-radius: 8px;
+    }
+
+    /* ---- Layout primitives: Row, Column, Card, Responsive --------------
+       Row/Column/Responsive carry a `class="lumina-<kind>"` hook (see each
+       one's own .cpp) purely for consistency/future use -- no rule for any
+       of them here, deliberately: they're pure layout, meant to stay
+       visually transparent (arrange children, contribute no chrome of
+       their own), the same way a bare <div> or Flutter's Row/Column carry
+       no default background. Card is the one exception -- see its own
+       header comment in Card.h: "a padded, bordered section" is the whole
+       point of reaching for Card by name instead of Column, so it already
+       bakes in structural defaults (corner radius, padding, gap) in its
+       own constructor. Only the *color* half was missing (no background/
+       border at all previously -- a bare, invisible Card), filled in here
+       with the same currentColor-relative treatment as every other
+       surface-chrome rule above, for the same dual-theme-source reason. */
+    .lumina-card {
+      background: color-mix(in srgb, currentColor 5%, transparent);
+      border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    }
+
+    /* Spinner needs a real @keyframes rule -- inline style can express
+       "animation: lumina-spin 0.8s linear infinite" (see Spinner.cpp) but
+       not the keyframes themselves. One shared rule, not per-instance. */
+    @keyframes lumina-spin { to { transform: rotate(360deg); } }
+
+    /* Tooltip needs a real :hover rule -- inline style can express the
+       label's own look (see Tooltip::wrap) but never the hover-triggered
+       show/hide itself, the same constraint Spinner's keyframes has. One
+       shared rule, not per-instance; every Tooltip wrapper reuses it via
+       these two class names. */
+    .lumina-tooltip-wrap { position: relative; display: inline-block; }
+    .lumina-tooltip-label {
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%) translateY(-4px);
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+      z-index: 1000;
+    }
+    .lumina-tooltip-wrap:hover .lumina-tooltip-label { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div>
+    <div id="status">connecting…</div>
+    <div id="counter">0</div>
+  </div>
+
+  <!-- Filled in server-side by Server::loadIndexHtml, which replaces this
+       comment with the rendered output of the widget/layout tree built in
+       main.cpp (see buildDemoUi()). Left as a plain HTML comment rather
+       than a JS template token so a page served with no demo tree supplied
+       still renders as valid, comment-free-looking HTML once substituted. -->
+  <!--LUMINA_APP-->
+
+  <script>
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const status = document.querySelector("#status");
+
+    // Reports the viewport width as a synthetic event through the exact
+    // same {event, target, value} channel/EventRouter mechanism every
+    // other widget uses -- target "__client__" isn't a real element, it's
+    // just the id application code registers a handler against (see
+    // main.cpp's Responsive wiring). No separate message schema needed.
+    function reportViewport() {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        event: "viewport",
+        target: "__client__",
+        value: String(window.innerWidth),
+      }));
+    }
+
+    ws.onopen = () => { status.textContent = "connected"; reportViewport(); };
+    ws.onclose = () => { status.textContent = "disconnected"; };
+    ws.onerror = () => { status.textContent = "error"; };
+
+    // Debounced so a window drag doesn't flood the server with a message
+    // per pixel -- only the size 200ms after resizing stops is reported.
+    let resizeDebounce;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeDebounce);
+      resizeDebounce = setTimeout(reportViewport, 200);
+    });
+
+    // Applies one patch op from lumina::core::PatchOp (see Diff.h/toJson)
+    // plus the older, simpler "setText" op the tick counter still uses
+    // directly (see Server::broadcastText) -- both schemes coexist,
+    // discriminated by `op`.
+    function applyPatch(patch) {
+      switch (patch.op) {
+        case "setText": {
+          // Legacy/simple path: target is a CSS selector ("#counter"),
+          // value is plain text.
+          const el = document.querySelector(patch.target);
+          if (el) el.textContent = patch.value;
+          break;
+        }
+        case "setOutput": {
+          // Diff-engine path: target is a raw element id, html is that
+          // element's full new outerHTML. Replaces the element itself, so
+          // don't hold onto `el` afterward -- it's detached once this runs.
+          const el = document.getElementById(patch.target);
+          if (el) el.outerHTML = patch.html;
+          break;
+        }
+        case "addChild": {
+          const parent = document.getElementById(patch.parent);
+          if (!parent) break;
+          const template = document.createElement("template");
+          template.innerHTML = patch.html.trim();
+          const child = template.content.firstElementChild;
+          if (child) parent.appendChild(child);
+          break;
+        }
+        case "removeChild": {
+          const el = document.getElementById(patch.target);
+          if (el) el.remove();
+          break;
+        }
+        case "setStyle": {
+          // A container's own wrapper style changing (see VNode::
+          // getOwnStyle) -- setAttribute, not outerHTML: children are left
+          // completely untouched, so their own state/listeners survive.
+          const el = document.getElementById(patch.target);
+          if (el) el.setAttribute("style", patch.style);
+          break;
+        }
+        case "setValue": {
+          // A form control's value changing (see VNode::getOwnValue) --
+          // `.value =`, not outerHTML: the node survives, so focus/cursor/
+          // selection survive too. Skipped entirely while the field is the
+          // one the user currently has focused: a server-side push arriving
+          // mid-edit would otherwise overwrite whatever they're actively
+          // typing with a value that's now stale relative to their local
+          // edit. The user's in-progress keystrokes win; the next "change"
+          // they trigger (blur/Enter) reports the real value back anyway.
+          const el = document.getElementById(patch.target);
+          if (el && document.activeElement !== el) el.value = patch.value;
+          break;
+        }
+        case "setAttributes": {
+          // A node's custom (non-style, non-value) HTML attributes
+          // changing (see VNode::getOwnAttributes) -- setAttribute per
+          // name, not outerHTML, same "leave the node and its children
+          // alone" reasoning as setStyle/setValue. Unlike style (always
+          // one attribute, safe to blindly overwrite), an arbitrary
+          // attribute set can gain or lose *names* between renders, and
+          // nothing else tracks which names this mechanism applied last
+          // time -- data-lumina-attr-keys (see Attributes::toHtml()) is
+          // that record: clear whatever it lists before applying the new
+          // set, so a removed attribute actually disappears instead of
+          // lingering, without ever touching an attribute (id, style,
+          // data-lumina-event, ...) this mechanism doesn't own.
+          const el = document.getElementById(patch.target);
+          if (!el) break;
+          const previousKeys = (el.getAttribute("data-lumina-attr-keys") || "").split(" ").filter(Boolean);
+          previousKeys.forEach((name) => el.removeAttribute(name));
+          const newKeys = Object.keys(patch.attributes);
+          newKeys.forEach((name) => el.setAttribute(name, patch.attributes[name]));
+          if (newKeys.length > 0) {
+            el.setAttribute("data-lumina-attr-keys", newKeys.join(" "));
+          } else {
+            el.removeAttribute("data-lumina-attr-keys");
+          }
+          break;
+        }
+        default:
+          console.warn(`[lumina] unknown patch op '${patch.op}', ignored`, patch);
+      }
+    }
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      // Server::broadcastText sends one patch object; broadcastPatches
+      // sends an array (a whole re-render's worth of ops in one message).
+      const patches = Array.isArray(data) ? data : [data];
+      patches.forEach(applyPatch);
+    };
+
+    // Reports every data-lumina-event interaction back to the server as
+    // {"event": eventName, "target": id, "value": ...}, matching what
+    // Server::onMessage/EventRouter expects (see EventRouter::Handler).
+    //
+    // Checkboxes/switches are the one real special case: a checkbox's own
+    // `.value` is always the fixed string "on" regardless of whether it's
+    // checked -- that's an HTML quirk, not a Lumina one -- so what
+    // actually matters, `.checked`, has to be read separately and
+    // stringified.
+    function readValue(el) {
+      if (el.type === "checkbox" || el.type === "radio") {
+        return el.type === "checkbox" ? String(el.checked) : el.value;
+      }
+      return "value" in el ? el.value : null;
+    }
+
+    // Delegated, not attached per-element: a listener bound directly to
+    // e.g. a Button only exists as long as *that exact DOM node* does, and
+    // a "setOutput" patch (see applyPatch above) replaces the node
+    // wholesale via outerHTML -- the replacement has no listener at all,
+    // because nothing ever re-ran the attachment step on it. That bug was
+    // invisible as long as nothing actually got replaced after page load;
+    // it became very visible the moment something like a full theme
+    // switch replaces most of the interactive widgets on the page at
+    // once, silently killing every one of them after the first patch.
+    //
+    // Listening on `document` instead sidesteps the problem entirely --
+    // the listener's target never gets replaced, only its descendants do,
+    // and `event.target.closest(...)` finds the right data-lumina-event
+    // element at dispatch time regardless of whether that element existed
+    // at page load or arrived in a patch five minutes later (setOutput,
+    // addChild, doesn't matter).
+    //
+    // `target` is normally the matched element's own id, but
+    // data-lumina-target overrides that -- used by RadioGroup, where every
+    // option in the group needs to report the *group's* id, not its own,
+    // so one server-side handler receives whichever option was picked.
+    // `value` is read from event.target (the element that actually
+    // changed) rather than the matched data-lumina-event element -- for a
+    // bubbled event (Checkbox/Switch, where the label carries
+    // data-lumina-event but the input is what actually changed) those
+    // differ; for everything else they're the same element.
+    function handleDelegatedEvent(event) {
+      const el = event.target.closest("[data-lumina-event]");
+      if (!el || el.dataset.luminaEvent !== event.type) return;
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        event: event.type,
+        target: el.dataset.luminaTarget || el.id,
+        value: readValue(event.target),
+      }));
+    }
+    document.addEventListener("click", handleDelegatedEvent);
+    document.addEventListener("change", handleDelegatedEvent);
+
+    // ListView's scroll reporting -- a separate listener because `scroll`
+    // events, unlike click/change, don't bubble up to `document` in the
+    // normal (bubbling) phase; they only fire there in the *capture*
+    // phase (the `true` third argument below), which is what lets this
+    // stay a single delegated listener instead of one attached per list
+    // (and needing re-attachment after every DOM replacement, the exact
+    // problem handleDelegatedEvent's approach was built to avoid).
+    //
+    // Throttled, not debounced. A *debounce* only fires once activity
+    // stops -- fine for reportViewport()'s resize handling above, where
+    // nothing needs to track the window mid-drag. Scroll is different:
+    // during one continuous scroll gesture (a trackpad flick, a held-down
+    // wheel), a debounce would send nothing at all until the gesture
+    // fully stops, so the server-rendered rows -- built for wherever the
+    // scroll position was several hundred milliseconds ago -- fall behind
+    // the native scrollbar's actual (client-side, immediate) position.
+    // Scroll far enough past ListView's overscan buffer during that gap
+    // and you scroll into genuinely empty space; the content then jumps
+    // back into place once the debounce finally fires. A *throttle* sends
+    // on the leading edge immediately (feels instant at the start of a
+    // gesture) and then at most once per `intervalMs` for as long as
+    // scrolling continues, catching up to the latest position on the
+    // trailing edge once activity settles -- so the server stays
+    // approximately in sync throughout the gesture, not just after it.
+    // ListView's overscan buffer (see its own doc comment) is sized to
+    // cover the gap a scroll can open up within one interval.
+    function throttle(fn, intervalMs) {
+      let lastRun = 0;
+      let trailingTimer = null;
+      return (...args) => {
+        const now = Date.now();
+        const remaining = intervalMs - (now - lastRun);
+        if (remaining <= 0) {
+          if (trailingTimer) { clearTimeout(trailingTimer); trailingTimer = null; }
+          lastRun = now;
+          fn(...args);
+        } else if (!trailingTimer) {
+          trailingTimer = setTimeout(() => {
+            trailingTimer = null;
+            lastRun = Date.now();
+            fn(...args);
+          }, remaining);
+        }
+      };
+    }
+
+    const scrollSenders = new Map(); // list element id -> throttled sender
+    function handleScrollEvent(event) {
+      const el = event.target.closest && event.target.closest("[data-lumina-scroll]");
+      if (!el || !el.id) return;
+      let send = scrollSenders.get(el.id);
+      if (!send) {
+        send = throttle(() => {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          ws.send(JSON.stringify({ event: "scroll", target: el.id, value: String(el.scrollTop) }));
+        }, 60);
+        scrollSenders.set(el.id, send);
+      }
+      send();
+    }
+    document.addEventListener("scroll", handleScrollEvent, true);
+  </script>
+</body>
+</html>

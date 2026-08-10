@@ -846,22 +846,35 @@
     // lumina-widget-roadmap.md's own Tier 2 entry for why this needed a
     // real design pass before either widget could exist.
     //
-    // `value` is "<x>,<y>" -- the pointer's position relative to the
-    // *drag-marked element's own* top-left corner (via
+    // `value` is "<x>,<y>" -- the pointer's position relative to a
+    // reference element's own top-left corner (via
     // getBoundingClientRect()), not viewport-absolute coordinates and not
-    // a delta from drag start. Deliberately: a delta-only payload would
-    // be enough for a Splitter but useless for a Knob (which needs an
-    // angle around its own center, not a movement vector), while
-    // viewport-absolute coordinates would need the server to somehow
-    // know the element's on-screen position -- something this
-    // architecture never lets the server assume, since layout is
-    // entirely the browser's job. Element-relative position needs
-    // nothing extra: a widget already knows its own width/height (it set
-    // them when it was constructed), so a server-side handler can derive
-    // a delta (this call's x minus the previous one, both already
-    // element-relative) or an angle (atan2 against width/2, height/2)
-    // equally easily from this one payload shape -- see Knob.h's own
-    // build() for the angle case.
+    // a delta from drag start. Deliberately not a delta: a server-side
+    // handler computing "this call's x minus the last one" needs both
+    // readings to be in the *same* coordinate frame, which only holds if
+    // the reference element itself never moves or resizes mid-gesture --
+    // true for Knob (the SVG stays fixed, only the needle inside it
+    // rotates) but false for a resizable pane's own handle (it visibly
+    // shifts every time a "drag" report commits a new size and triggers
+    // a re-render, *during the same gesture*), so a delta computed
+    // against a shifting handle silently drifts, worse the more often
+    // "drag" fires relative to how long a round trip actually takes.
+    // Real bug, not a hypothetical: this shipped once, working fine
+    // under the hand-paced testing that happened to keep every round
+    // trip ahead of the next report, then visibly drifted under a faster
+    // synthetic one.
+    //
+    // The reference element is normally the drag-marked one itself (`el`
+    // -- correct for Knob, and for anything else whose own size/position
+    // never changes as a side effect of the gesture it's reporting). An
+    // element that marks itself draggable but is *not* a safe reference
+    // frame -- exactly a resizable pane's own handle -- instead sets
+    // `data-lumina-drag-relative-to="<id>"` naming a *different* element
+    // (Splitter's own outer container, fixed-size for the gesture's
+    // whole duration) to measure against, so every report lands in one
+    // stable frame regardless of how many renders happened since the
+    // gesture began -- see Splitter.h's own top comment for the widget
+    // that actually needs this.
     //
     // Three events, not one, mirroring the natural gesture lifecycle:
     // "dragstart" (once, on pointerdown) lets a handler snapshot whatever
@@ -874,9 +887,14 @@
     // otherwise have swallowed it) is where a handler commits to real
     // State<T> rather than a preview-only value. A widget can wire all
     // three to the same handler if it doesn't care about the distinction
-    // (Knob only needs "drag").
+    // -- safe as long as that handler computes an *absolute* result from
+    // each report (Knob's angle, Splitter's ratio) rather than an
+    // incremental one, so calling it more than once for what turns out
+    // to be the same underlying movement is harmless, not double-counted.
     function relativePointerPosition(el, event) {
-      const rect = el.getBoundingClientRect();
+      const referenceId = el.dataset.luminaDragRelativeTo;
+      const referenceEl = referenceId ? document.getElementById(referenceId) : null;
+      const rect = (referenceEl || el).getBoundingClientRect();
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     }
 

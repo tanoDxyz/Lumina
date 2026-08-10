@@ -161,6 +161,7 @@
 #include "lumina/widgets/Rating.h"
 #include "lumina/widgets/Slider.h"
 #include "lumina/widgets/Spinner.h"
+#include "lumina/widgets/Splitter.h"
 #include "lumina/widgets/Stepper.h"
 #include "lumina/widgets/Switch.h"
 #include "lumina/widgets/Table.h"
@@ -293,6 +294,16 @@ namespace {
         // upload completes -- see runGallery()'s own server.onUpload()
         // registration.
         std::string uploadStatus = "No file selected";
+
+        // Splitter demo: the split ratio, plus independent state for the
+        // real widget living in each pane (a click counter on the left,
+        // a slider on the right) -- own fields, not a reuse of the
+        // header's own clickCount/the Profile card's own volume, so
+        // clicking/dragging inside the splitter's own panes doesn't
+        // cross-talk with unrelated parts of this page.
+        double splitterRatio = 0.5;
+        int splitterClicks = 0;
+        double splitterSliderValue = 50.0;
     };
 
     // --- Tree demo data --------------------------------------------------
@@ -1173,6 +1184,98 @@ namespace {
         return knobCard.build();
     }
 
+    // --- Splitter: draggable/resizable panes -----------------------------
+    // A real, ordinary interactive widget in each pane (a Button+Label
+    // counter on the left, a Slider+Label on the right) -- proves panes
+    // hold actual widget trees, not placeholder content, and that they
+    // keep working live as the pane around them resizes. Own state
+    // (splitterClicks/splitterSliderValue), not a reuse of the header's
+    // own clickCount/the Profile card's own volume, so interacting here
+    // doesn't cross-talk with unrelated parts of this page. See
+    // splitter_example.cpp for the standalone, from-scratch reference
+    // this mirrors -- including the same "build pane content *before*
+    // opening the Card's own builder scope" precaution both
+    // buildSplitterCounterPane()/buildSplitterSliderPane() need, for the
+    // same reason.
+    constexpr float kGallerySplitterWidth = 420.0f;
+    constexpr float kGallerySplitterHeight = 160.0f;
+
+    lumina::core::VNode buildSplitterCounterPane(const GalleryContext& ctx) {
+        Column pane("splitter-counter-pane");
+        pane.style().gap = 8;
+        pane.style().padding = EdgeInsets::all(12);
+        pane.style().background = ctx.theme.surface;
+
+        Label countLabel("splitter-count-label", "Clicks: " + std::to_string(ctx.form_.splitterClicks));
+        Button incrementButton("splitter-increment-btn", "Click me");
+        incrementButton.style() = lumina::style::presets::control(ctx.theme);
+        incrementButton.onClick([ctx](const std::string&) {
+            ctx.form.update([](FormState current) {
+                current.splitterClicks++;
+                return current;
+            });
+        });
+
+        pane.addChild(countLabel.build());
+        pane.addChild(incrementButton.build());
+        return pane.build();
+    }
+
+    lumina::core::VNode buildSplitterSliderPane(const GalleryContext& ctx) {
+        Column pane("splitter-slider-pane");
+        pane.style().gap = 8;
+        pane.style().padding = EdgeInsets::all(12);
+        pane.style().background = ctx.theme.surface;
+
+        Label valueLabel(
+            "splitter-value-label", "Value: " + std::to_string(static_cast<int>(ctx.form_.splitterSliderValue)));
+        Slider slider("splitter-value-slider", 0, 100, ctx.form_.splitterSliderValue);
+        slider.onChange([ctx](const std::string& value) {
+            try {
+                const double parsed = std::stod(value);
+                ctx.form.update([parsed](FormState current) {
+                    current.splitterSliderValue = parsed;
+                    return current;
+                });
+            } catch (const std::exception&) {
+                // Ignore malformed input rather than crash.
+            }
+        });
+
+        pane.addChild(valueLabel.build());
+        pane.addChild(slider.build());
+        return pane.build();
+    }
+
+    lumina::core::VNode buildSplitterCard(const GalleryContext& ctx) {
+        // See this section's own top comment for why these are built
+        // *before* the Card below opens its own builder scope.
+        lumina::core::VNode firstPane = buildSplitterCounterPane(ctx);
+        lumina::core::VNode secondPane = buildSplitterSliderPane(ctx);
+
+        Card splitterCard(CardProps{.id = "splitter-card"}, [&] {
+            Label("splitter-label", "Splitter (drag the divider)").style().textColor = ctx.theme.textMuted;
+
+            Splitter splitter(
+                "gallery-splitter", ctx.form_.splitterRatio, kGallerySplitterWidth, kGallerySplitterHeight);
+            splitter.setFirstPane(std::move(firstPane));
+            splitter.setSecondPane(std::move(secondPane));
+            auto handleDrag = [ctx](const std::string& payload) {
+                const auto commaPos = payload.find(',');
+                const double x = std::stod(payload.substr(0, commaPos));
+                const double newRatio = Splitter::ratioForPosition(x, kGallerySplitterWidth, 0.1, 0.9);
+                ctx.form.update([newRatio](FormState current) {
+                    current.splitterRatio = newRatio;
+                    return current;
+                });
+            };
+            splitter.onDrag(handleDrag);
+            splitter.onDragEnd(handleDrag);
+        });
+        applyPanelStyle(splitterCard.style(), ctx.theme);
+        return splitterCard.build();
+    }
+
     // --- Breadcrumb: path trail --------------------------------------------
     // Same "Go deeper"/"Go to root" shape breadcrumb_example.cpp uses on
     // its own -- see that file for the from-scratch reference this
@@ -1438,6 +1541,7 @@ namespace {
         appRoot.addChild(buildStepperCard(ctx));
         appRoot.addChild(buildMetersCard(ctx));
         appRoot.addChild(buildKnobCard(ctx));
+        appRoot.addChild(buildSplitterCard(ctx));
         appRoot.addChild(buildBreadcrumbCard(ctx));
         appRoot.addChild(buildCalendarCard(ctx));
         appRoot.addChild(buildAutocompleteCard(ctx));

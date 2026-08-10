@@ -64,6 +64,7 @@ of an otherwise mechanical dispatcher.
 | Rating | [`rating_example.cpp`](rating_example.cpp) | `lumina_example_rating` |
 | Slider | [`slider_example.cpp`](slider_example.cpp) | `lumina_example_slider` |
 | Spinner | [`spinner_example.cpp`](spinner_example.cpp) | `lumina_example_spinner` |
+| Splitter | [`splitter_example.cpp`](splitter_example.cpp) | `lumina_example_splitter` |
 | Switch | [`switch_example.cpp`](switch_example.cpp) | `lumina_example_switch` |
 | Stepper | [`stepper_example.cpp`](stepper_example.cpp) | `lumina_example_stepper` |
 | Table | [`table_example.cpp`](table_example.cpp) | `lumina_example_table` |
@@ -100,13 +101,19 @@ about reporting a click back to the server is reserved for this
 catalog's own widgets -- see GlowButton.h's and the example's own top
 comments for the full explanation.
 
-Knob (`knob_example.cpp`) also isn't structurally an exception -- plain
-`State<T>`, both styles -- but it's the first (and, at time of writing,
-only) widget in this catalog built on the pointer-drag primitive
-(`data-lumina-drag`, see `www/index.html`'s own doc comment), reporting a
-continuous drag gesture rather than click/change/scroll. Click and drag
-anywhere on its face in the browser to see it live; see Knob.h's own top
-comment for the angle math and the 270-degree dead-zone reasoning.
+Knob (`knob_example.cpp`) and Splitter (`splitter_example.cpp`) also
+aren't structurally exceptions -- plain `State<T>`, both styles -- but
+they're the two widgets in this catalog built on the pointer-drag
+primitive (`data-lumina-drag`, see `www/index.html`'s own doc comment),
+reporting a continuous drag gesture rather than click/change/scroll.
+Click and drag anywhere on Knob's face to see it live; see Knob.h's own
+top comment for the angle math and the 270-degree dead-zone reasoning.
+Drag Splitter's own handle to resize its two panes live, each holding a
+real interactive widget (a Button+Label counter, a Slider+Label) rather
+than placeholder content, so it's clear both keep working while the
+pane around them resizes; see Splitter.h's own top comment for the
+absolute (not incremental) position math and the
+`data-lumina-drag-relative-to` primitive extension it needed.
 
 Autocomplete (`autocomplete_example.cpp`) is the same kind of exception,
 one primitive over: the first (and, at time of writing, only) widget
@@ -140,8 +147,11 @@ item list, a live connections table, a Profile card, an Advanced card
 (Tabs/Expansion/Dialog/Menu), a Pickers card (DatePicker/TimePicker/
 ColorPicker), a Charts card, an Image/Link row, a 200-row virtualized
 ListView, a Tree file browser, a Stepper checkout wizard, a Meters card
-(Gauge + Rating), a Knob (the pointer-drag primitive's own widget), a
-growable Breadcrumb trail, a Calendar on the server's own current month,
+(Gauge + Rating), a Knob and a Splitter (the pointer-drag primitive's
+own widgets -- the Splitter card holds a real Button+Label counter and
+Slider+Label in its two panes so resizing is visibly live, not just a
+placeholder), a growable Breadcrumb trail, a Calendar on the server's
+own current month,
 an Autocomplete (the live-input primitive's own widget) searching this
 catalog's own widget names, a growing Timeline, a FileUpload (the HTTP
 upload primitive's own widget, wired via `Server::onUpload()` rather than

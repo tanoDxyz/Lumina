@@ -71,6 +71,43 @@ TEST_CASE("Style::toCss: cornerRadius only emitted when > 0", "[style]") {
     CHECK(toCss(set) == "border-radius:8px;");
 }
 
+TEST_CASE("Style::toCss: elevation unset, 0, or negative emits no shadow", "[style]") {
+    Style unset;
+    CHECK(toCss(unset).empty());
+
+    Style zero;
+    zero.elevation = 0;
+    CHECK(toCss(zero).empty());
+
+    // Negative doesn't have a sensible physical meaning ("how high off
+    // the page") the way an out-of-range positive value at least has a
+    // clear intent ("as high as this scale goes") -- treated the same as
+    // 0/unset rather than clamped up to level 1.
+    Style negative;
+    negative.elevation = -3;
+    CHECK(toCss(negative).empty());
+}
+
+TEST_CASE("Style::toCss: elevation 1-5 emit progressively larger box-shadows", "[style]") {
+    std::string previousShadow;
+    for (int level = 1; level <= 5; ++level) {
+        Style s;
+        s.elevation = level;
+        const std::string css = toCss(s);
+        CHECK(css.starts_with("box-shadow:"));
+        CHECK(css != previousShadow); // each level renders a distinct shadow
+        previousShadow = css;
+    }
+}
+
+TEST_CASE("Style::toCss: an elevation past the top of the scale clamps to level 5", "[style]") {
+    Style over;
+    over.elevation = 99;
+    Style atFive;
+    atFive.elevation = 5;
+    CHECK(toCss(over) == toCss(atFive));
+}
+
 TEST_CASE("Style::toCss: width/height", "[style]") {
     Style s;
     s.width = Length::px(160);

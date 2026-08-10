@@ -4,6 +4,7 @@
 
 #include "lumina/style/Style.h"
 
+#include <algorithm>
 #include <sstream>
 
 namespace lumina::style {
@@ -50,6 +51,23 @@ namespace lumina::style {
                 << insets.bottom << "px " << insets.left << "px";
             return out.str();
         }
+
+        // Five preset shadows, each larger/softer/more diffuse than the
+        // last -- see Style::elevation's own doc comment for the
+        // reasoning. Index 0 is level 1 (level 0 means "no shadow at
+        // all," handled by the caller before this table is even
+        // consulted -- see toCss(const Style&) below). A neutral black,
+        // not theme-derived: a drop shadow reads as physical depth (space
+        // between the page and a raised surface), not a themed accent, so
+        // it stays the same regardless of which Theme -- or none at all
+        // -- a caller is using.
+        constexpr const char* kElevationShadows[5] = {
+            "0 1px 3px rgba(0,0,0,0.24)",
+            "0 2px 6px rgba(0,0,0,0.24)",
+            "0 4px 10px rgba(0,0,0,0.28)",
+            "0 8px 16px rgba(0,0,0,0.30)",
+            "0 12px 24px rgba(0,0,0,0.32)",
+        };
     } // namespace
 
     std::string toCss(const Style& style) {
@@ -64,6 +82,10 @@ namespace lumina::style {
         }
         if (style.cornerRadius > 0) {
             css << "border-radius:" << style.cornerRadius << "px;";
+        }
+        if (style.elevation && *style.elevation > 0) {
+            const int level = std::clamp(*style.elevation, 1, 5);
+            css << "box-shadow:" << kElevationShadows[level - 1] << ";";
         }
         if (style.opacity) {
             css << "opacity:" << *style.opacity << ";";

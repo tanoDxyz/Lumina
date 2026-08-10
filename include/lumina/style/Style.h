@@ -69,6 +69,22 @@ namespace lumina::style {
         float cornerRadius = 0;
         std::optional<float> opacity;
 
+        // Material-Design-style elevation, 0-5 -- a small preset shadow
+        // scale rather than a fully custom box-shadow API, matching this
+        // struct's own "typed API for the common case, rawCss for
+        // anything custom" philosophy (see rawCss's own doc comment
+        // below). Unset (the default) renders no shadow; higher values
+        // render a progressively larger, softer, more diffuse shadow --
+        // the same "further off the page = bigger, softer shadow"
+        // physical metaphor Material Design's own elevation system uses.
+        // Clamped to [0, 5] in toCss() -- a caller-supplied value outside
+        // that range is a mistake, not something worth crashing over
+        // (same trust level as ProgressBar's own unclamped `value`). A
+        // caller that wants a specific, non-preset shadow (a colored
+        // glow, an inset shadow, ...) reaches for `rawCss` instead, the
+        // same as for any other property this typed API doesn't model.
+        std::optional<int> elevation;
+
         // Unset means "don't constrain it" -- the browser sizes the
         // element from its content/flex context, same as leaving a plain
         // <div> unsized in ordinary CSS. See lumina::style::Length for

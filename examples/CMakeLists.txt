@@ -152,6 +152,10 @@ add_lumina_widget_example(lumina_example_autocomplete autocomplete_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp)
 add_lumina_widget_example(lumina_example_fileupload fileupload_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp)
+add_lumina_widget_example(lumina_example_splitter splitter_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Splitter.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Slider.cpp)
 add_lumina_widget_example(lumina_example_textarea textarea_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextArea.cpp)
 add_lumina_widget_example(lumina_example_textinput textinput_example.cpp
@@ -201,6 +205,7 @@ add_lumina_widget_example(lumina_example_gallery gallery_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Rating.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Slider.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Spinner.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Splitter.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Stepper.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Switch.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Table.cpp

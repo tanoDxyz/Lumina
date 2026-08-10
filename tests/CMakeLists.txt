@@ -32,6 +32,7 @@ add_executable(lumina_tests
     KnobTests.cpp
     AutocompleteTests.cpp
     FileUploadTests.cpp
+    SplitterTests.cpp
     ${CMAKE_SOURCE_DIR}/src/core/VNode.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Diff.cpp
     ${CMAKE_SOURCE_DIR}/src/core/EventRouter.cpp
@@ -58,6 +59,7 @@ add_executable(lumina_tests
     ${CMAKE_SOURCE_DIR}/src/widgets/Knob.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Splitter.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Row.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Column.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Card.cpp

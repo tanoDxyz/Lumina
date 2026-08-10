@@ -45,6 +45,14 @@ struct ServerConfig {
     /// Directory containing the static site (currently just index.html).
     /// Must exist; checked by validate().
     std::string staticRoot = "www";
+    /// Hard cap on one upload's body size (see Server::onUpload()), in
+    /// bytes. Enforced both from the request's own Content-Length header
+    /// (a fast rejection before any body is read, when present) and
+    /// against the running total as bytes actually arrive (the backstop
+    /// for a request with no Content-Length, e.g. chunked
+    /// transfer-encoding) -- see Server::handleUpload()'s own doc
+    /// comment. Must be positive; checked by validate().
+    std::uint64_t maxUploadBytes = 20 * 1024 * 1024; // 20 MiB
 
     /// Checks the settings that are either right or wrong on their own,
     /// independent of what the running binary can actually do: port range,

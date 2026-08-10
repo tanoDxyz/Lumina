@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <charconv>
 #include <chrono>
 #include <csignal>
 #include <filesystem>
@@ -158,6 +160,77 @@ public:
         loop->defer([this] { shutdownOnLoop(); });
     }
 
+    /// Marshals `fn` onto the event-loop thread and returns immediately --
+    /// the same `loop->defer` hop requestStop() and TickBroadcaster's own
+    /// callback already use, exposed here for application code that wants
+    /// it too. This is what makes a timer-driven widget (a live chart fed
+    /// by its own background thread, say) possible without reaching into
+    /// Server internals: spin a plain std::thread or TickBroadcaster,
+    /// mutate no State<T> directly from it, and instead call
+    /// `server.defer([&]{ state.set(...); server.renderAll(build); })` --
+    /// the mutation and the render both happen on the event-loop thread,
+    /// same as every other State<T> subscriber, so nothing about the
+    /// existing single-threaded rendering model is violated.
+    ///
+    /// Thread-safe and non-blocking: safe to call from any thread, and
+    /// this call itself never touches a socket or runs `fn` inline, so it
+    /// costs the caller only a queue push. A no-op (fn is dropped, not
+    /// queued) if called before the server starts listening -- there is
+    /// no loop yet to defer onto, mirroring requestStop()'s own "no loop
+    /// yet" no-op above rather than blocking the caller until one exists.
+    ///
+    /// @warning `fn` itself still runs ON the event-loop thread once
+    /// delivered, so it's held to the same rule every uWS handler already
+    /// is: keep it cheap (a State<T> mutation plus a renderAll() call is
+    /// the intended shape). Deferring the *call* is thread-safe and free;
+    /// it doesn't make the *work* free -- something slow here blocks
+    /// every connection's messages exactly like a slow event handler
+    /// would, so a fast timer tick doing real work (not just this) is the
+    /// caller's own budget to manage, the same way it already is for any
+    /// EventRouter handler.
+    void defer(std::function<void()> fn) {
+        if (!loop) return;
+        loop->defer(std::move(fn));
+    }
+
+    /// Registers `fn` to run repeatedly, every `interval`, always on the
+    /// event-loop thread -- the packaged-up equivalent of constructing a
+    /// TickBroadcaster by hand and wrapping every call in defer()
+    /// yourself (see defer()'s own doc comment for why that hop
+    /// matters), except here the hop is baked in rather than left as a
+    /// step a call site has to remember. That's the actual point of this
+    /// method: not saving the ~5 lines a hand-rolled TickBroadcaster
+    /// costs, but making "forgot to defer() and touched state/sockets
+    /// from the wrong thread" impossible to write in the first place --
+    /// see live_chart_example.cpp/live_log_example.cpp/
+    /// notification_example.cpp (git history, pre-runEvery()) for what
+    /// that hand-rolled version looked like three times over.
+    ///
+    /// Safe to call any time after this Server is constructed, including
+    /// before run() -- same as TickBroadcaster's own start(): any ticks
+    /// that fire before this Server is actually listening simply find no
+    /// `loop` yet (see defer()'s own no-op-before-listening note) and are
+    /// silently dropped.
+    ///
+    /// Each call creates and owns its own background thread (its own
+    /// TickBroadcaster) -- simplest correct thing, not the cheapest: a
+    /// handful of sleeping threads costs nothing worth optimizing away at
+    /// the scale this framework targets (a Lumina app with a dozen live
+    /// widgets, each on its own interval, is still a dozen threads doing
+    /// essentially nothing between ticks), and multiplexing several
+    /// different intervals onto one shared thread would trade that
+    /// non-problem for a small scheduler nobody asked for. Every ticker
+    /// registered this way is stopped as part of this Server's own
+    /// shutdown (see shutdownOnLoop()) -- unlike a ticker an application
+    /// constructs and holds itself, there is no shutdown-ordering
+    /// question left to the caller.
+    void runEvery(std::chrono::milliseconds interval, std::function<void()> fn) {
+        auto appTicker = std::make_unique<TickBroadcaster>(
+            interval, [this, fn](std::uint64_t) { defer(fn); });
+        appTicker->start();
+        scheduledTickers.push_back(std::move(appTicker));
+    }
+
     /// Convenience over run(): installs SIGINT/SIGTERM handlers for the
     /// duration of the call, so Ctrl-C (or `kill`/`systemctl stop`, etc.)
     /// triggers the same graceful drain requestStop() always did, then
@@ -241,6 +314,37 @@ public:
     /// specific State<T> mutations is application code, not framework code
     /// -- see runServer() in main.cpp for the demo's wiring.
     lumina::core::EventRouter& events() { return eventRouter; }
+
+    /// Receives a completed upload's filename (decoded from the
+    /// request's own `X-Lumina-Filename` header -- see handleUpload())
+    /// and its full body. Called on the event-loop thread, exactly once
+    /// per upload, only after every byte has arrived -- there is no
+    /// partial/streaming callback exposed here (see handleUpload()'s own
+    /// doc comment for why accumulating the whole body in memory,
+    /// bounded by `config.maxUploadBytes`, is this primitive's
+    /// deliberate scope limit rather than true disk-streaming).
+    ///
+    /// `filename` is exactly what the browser reported and is
+    /// **untrusted, caller-supplied data** -- the same trust level as
+    /// every other string a client reports (see EventRouter::Handler's
+    /// own doc comment). It is not sanitized here: a handler that uses
+    /// it to build a filesystem path (rather than, say, just displaying
+    /// it) must strip directory separators and reject `..` itself --
+    /// see fileupload_example.cpp's own sanitizeFilename() for the
+    /// reference implementation.
+    using UploadHandler = std::function<void(const std::string& filename, std::string data)>;
+
+    /// Registers `handler` to run whenever an upload arrives for
+    /// `widgetId` (see `POST /upload/:id` in configureRoutes(), and
+    /// FileUpload.h for the widget that targets it). Registering the
+    /// same `widgetId` again replaces the previous handler, same as
+    /// EventRouter::on() for a given (target, event) -- typically called
+    /// once at startup, before run(), the same as events().on().
+    /// Uploads to an unregistered id get a plain 404, never silently
+    /// dropped.
+    void onUpload(std::string widgetId, UploadHandler handler) {
+        uploadHandlers[std::move(widgetId)] = std::move(handler);
+    }
 
     /// @return A snapshot of every currently-open connection -- see
     ///         SessionRegistry::snapshot(). Cheap enough to call from a
@@ -440,18 +544,20 @@ private:
         return html;
     }
 
-    /// Registers the two routes this server exposes: `GET /` (serves the
-    /// cached `indexHtml`) and the `/ws` WebSocket upgrade (wired to
-    /// onOpen/onMessage/onDrain/onClose). Called once from the constructor.
-    /// See the accompanying design notes for why the WebSocketBehavior
-    /// fields are set one-by-one rather than via designated initializers,
-    /// and why `typename ... template ...` is required here.
+    /// Registers the three routes this server exposes: `GET /` (serves
+    /// the cached `indexHtml`), `POST /upload/:id` (see handleUpload()),
+    /// and the `/ws` WebSocket upgrade (wired to onOpen/onMessage/
+    /// onDrain/onClose). Called once from the constructor. See the
+    /// accompanying design notes for why the WebSocketBehavior fields
+    /// are set one-by-one rather than via designated initializers, and
+    /// why `typename ... template ...` is required here.
     void configureRoutes() {
         app->get("/", [this](auto* res, auto* /*req*/) {
             res->writeHeader("Content-Type", "text/html; charset=utf-8");
             res->end(indexHtml);
         });
 
+        app->post("/upload/:id", [this](auto* res, auto* req) { handleUpload(res, req); });
 
         typename App::template WebSocketBehavior<PerSocketData> behavior;
         behavior.maxPayloadLength = 16 * 1024;
@@ -465,6 +571,113 @@ private:
         };
 
         app->template ws<PerSocketData>("/ws", std::move(behavior));
+    }
+
+    /// Percent-decodes a `%XX`-escaped string (e.g. what
+    /// `encodeURIComponent()` produces client-side for the
+    /// `X-Lumina-Filename` header -- see handleUpload()) -- raw HTTP
+    /// header values can't carry arbitrary bytes (no control characters,
+    /// effectively ASCII-only in practice), so a filename with anything
+    /// outside that range has to travel percent-encoded and be decoded
+    /// back out here. Malformed escapes (a trailing `%`, or `%` not
+    /// followed by two hex digits) are left as literal characters rather
+    /// than rejected -- the same "don't crash on a malformed value from
+    /// an untrusted client" stance EventRouter::dispatch takes for an
+    /// unregistered target.
+    static std::string decodeUriComponent(std::string_view text) {
+        std::string result;
+        result.reserve(text.size());
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '%' && i + 2 < text.size() &&
+                std::isxdigit(static_cast<unsigned char>(text[i + 1])) &&
+                std::isxdigit(static_cast<unsigned char>(text[i + 2]))) {
+                result += static_cast<char>(std::stoi(std::string(text.substr(i + 1, 2)), nullptr, 16));
+                i += 2;
+            } else {
+                result += text[i];
+            }
+        }
+        return result;
+    }
+
+    /// `POST /upload/:id` -- accepts the *raw* request body as one
+    /// file's bytes (not `multipart/form-data`: a modern browser can
+    /// hand a `File` straight to `fetch`/`XMLHttpRequest` as the body
+    /// with no extra encoding step, so there is no boundary/part parsing
+    /// to implement here at all -- see www/index.html's own upload doc
+    /// comment for the client half of this choice), streamed in via
+    /// uWS's own `onData(chunk, isLast)` the same way its own
+    /// EchoBody.cpp example accumulates a body, and handed whole to
+    /// whatever handler onUpload() registered for `:id` once the last
+    /// chunk arrives.
+    ///
+    /// Two independent size checks, not one: `Content-Length` (when the
+    /// client sends one, which every `File`-bodied XHR/fetch does) is
+    /// checked once up front so an oversized upload is rejected with a
+    /// 413 before a single byte of body is even read; the running total
+    /// is *also* checked as chunks arrive, as the backstop for a request
+    /// with no trustworthy `Content-Length` (chunked transfer-encoding)
+    /// -- a client can't bypass the cap simply by omitting the header.
+    ///
+    /// Deliberately accumulates the whole body in memory rather than
+    /// streaming it to disk as chunks arrive -- true disk-streaming
+    /// needs backpressure handling (uWS's own `onWritable`/pause dance)
+    /// that's a meaningfully bigger lift than this primitive's own
+    /// scope; `config.maxUploadBytes` (see ServerConfig.hpp) is what
+    /// keeps "accumulate it all in memory" a reasonable choice rather
+    /// than an unbounded one. A caller that genuinely needs
+    /// multi-hundred-MB uploads should treat that as its own, separate
+    /// piece of work, not something this primitive already promises.
+    void handleUpload(uWS::HttpResponse<SSL>* res, uWS::HttpRequest* req) {
+        const std::string widgetId(req->getParameter("id"));
+        const auto handlerIt = uploadHandlers.find(widgetId);
+        if (handlerIt == uploadHandlers.end()) {
+            res->writeStatus("404 Not Found")->end("no upload handler registered for this id");
+            return;
+        }
+
+        if (const std::string_view contentLength = req->getHeader("content-length"); !contentLength.empty()) {
+            std::uint64_t declaredSize = 0;
+            std::from_chars(contentLength.data(), contentLength.data() + contentLength.size(), declaredSize);
+            if (declaredSize > config.maxUploadBytes) {
+                res->writeStatus("413 Payload Too Large")->end("upload exceeds maxUploadBytes");
+                return;
+            }
+        }
+
+        const std::string filename = decodeUriComponent(req->getHeader("x-lumina-filename"));
+        // Captured by value, not by reference to `handlerIt` -- `req`
+        // (and anything derived from it, including `handlerIt`) is only
+        // valid for the duration of this call, but onData's callback
+        // fires later, asynchronously, as the event loop delivers more
+        // of the body.
+        const UploadHandler handler = handlerIt->second;
+        const std::uint64_t maxBytes = config.maxUploadBytes;
+
+        auto buffer = std::make_shared<std::string>();
+        auto rejected = std::make_shared<bool>(false);
+        res->onData([res, buffer, rejected, maxBytes, filename, handler](std::string_view chunk, bool isLast) {
+            if (*rejected) return;
+            buffer->append(chunk);
+            if (buffer->size() > maxBytes) {
+                *rejected = true;
+                res->writeStatus("413 Payload Too Large")->end("upload exceeds maxUploadBytes");
+                return;
+            }
+            if (isLast) {
+                handler(filename, std::move(*buffer));
+                res->end("ok");
+            }
+        });
+        res->onAborted([]() {
+            // A client disconnecting mid-upload is a normal outcome, not
+            // an error to log -- the partial `buffer`/`rejected` shared
+            // state simply goes out of scope once this response object
+            // does, and `handler` never runs for an aborted upload. uWS
+            // requires *some* onAborted handler to be registered even
+            // when there's nothing to do (see its own HttpResponse.h) --
+            // omitting it risks a dangling response object.
+        });
     }
 
     /// Logs the address(es) this server can actually be reached at, once,
@@ -627,16 +840,20 @@ private:
     }
 
     /// The actual shutdown work, always run on the event-loop thread via
-    /// `loop_->defer` from requestStop(). Stops the ticker first (so no new
-    /// ticks are scheduled once sockets start closing), then calls
-    /// `app_->close()`, which closes the listen socket and every open
-    /// WebSocket under this app -- firing each one's onClose() in turn.
-    /// Once nothing is left open, `app_->run()` (still blocked in run() on
-    /// the caller's thread) returns on its own; no manual loop-breaking is
-    /// needed.
+    /// `loop_->defer` from requestStop(). Stops every ticker first (this
+    /// Server's own, plus every runEvery() registration -- so no new
+    /// ticks, from any of them, are scheduled once sockets start
+    /// closing), then calls `app_->close()`, which closes the listen
+    /// socket and every open WebSocket under this app -- firing each
+    /// one's onClose() in turn. Once nothing is left open, `app_->run()`
+    /// (still blocked in run() on the caller's thread) returns on its
+    /// own; no manual loop-breaking is needed.
     void shutdownOnLoop() {
         util::Logger::instance().info("shutting down");
         if (ticker) ticker->stop();
+        for (auto& appTicker : scheduledTickers) {
+            appTicker->stop();
+        }
         app->close();
     }
 
@@ -656,10 +873,21 @@ private:
     /// Drives the once-per-`tickInterval` broadcast; null until onListen()
     /// creates and starts it.
     std::unique_ptr<TickBroadcaster> ticker;
+    /// One TickBroadcaster per runEvery() call -- see its own doc
+    /// comment for why one thread per registration, not a shared
+    /// scheduler. Stopped alongside `ticker` in shutdownOnLoop(), so an
+    /// application never has to manage their lifetime itself the way it
+    /// would a hand-rolled TickBroadcaster of its own.
+    std::vector<std::unique_ptr<TickBroadcaster>> scheduledTickers;
     /// Routes client-reported {"event", "target"} payloads (see
     /// onMessage()) to whatever handler a caller registered via events().
     /// Empty until a caller populates it -- Server itself registers nothing.
     lumina::core::EventRouter eventRouter;
+    /// Routes a completed `POST /upload/:id` body to whatever handler a
+    /// caller registered via onUpload() -- see its own doc comment and
+    /// handleUpload(). Empty until a caller populates it, same as
+    /// eventRouter.
+    std::unordered_map<std::string, UploadHandler> uploadHandlers;
     /// Called from onOpen/onClose after registry is updated -- see
     /// onConnectionsChanged(). Empty (no-op) until a caller registers one.
     std::function<void()> connectionsChangedHandler;

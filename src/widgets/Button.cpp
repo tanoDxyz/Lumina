@@ -5,6 +5,7 @@
 #include "lumina/widgets/Button.h"
 
 #include "lumina/core/Builder.h"
+#include "lumina/widgets/detail/LeafElement.h"
 
 #include <utility>
 
@@ -22,19 +23,8 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Button::build() const {
-        std::string html = "<button id=\"" + id + "\" class=\"lumina-button\"";
-
-        const std::string css = lumina::style::toCss(visualStyle);
-        if (!css.empty()) {
-            // escapeHtml turns '"' into &quot;, which is exactly what's
-            // needed to embed arbitrary CSS text safely inside this
-            // double-quoted HTML attribute.
-            html += " style=\"" + lumina::core::escapeHtml(css) + "\"";
-        }
-
-        html += " data-lumina-event=\"click\"" + customAttributes.toHtml() + ">" +
-                lumina::core::escapeHtml(label) + "</button>";
-        return lumina::core::VNode(id, std::move(html));
+        return detail::buildLeafElement(id, "button", "lumina-button", "", visualStyle, customAttributes,
+                                         lumina::core::escapeHtml(label), " data-lumina-event=\"click\"");
     }
 } // widgets
 // lumina

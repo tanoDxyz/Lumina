@@ -413,6 +413,65 @@
        not the keyframes themselves. One shared rule, not per-instance. */
     @keyframes lumina-spin { to { transform: rotate(360deg); } }
 
+    /* ---- GlowButton -- a custom widget built entirely outside this
+       catalog (see GlowButton.h's own doc comment): an outlined pill
+       whose glow tracks `color` via currentColor, so the same rule below
+       serves any glowColor a caller picks with no per-instance CSS.
+       The pulse needs a real @keyframes rule for the same reason
+       Spinner's spin does -- inline style can turn it on
+       (.lumina-glow-button-pulse) but not define it. */
+    .lumina-glow-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid currentColor;
+      border-radius: 999px;
+      padding: 0.6em 1.4em;
+      font-weight: 600;
+      background: transparent;
+      color: inherit;
+      box-shadow: 0 0 8px 0 currentColor;
+      transition: transform 0.1s, box-shadow 0.2s;
+    }
+    .lumina-glow-button:active { transform: scale(0.96); }
+    .lumina-glow-button-pulse { animation: lumina-glow-pulse 1.6s ease-in-out infinite; }
+    @keyframes lumina-glow-pulse {
+      0%, 100% { box-shadow: 0 0 6px 0 currentColor; }
+      50% { box-shadow: 0 0 20px 4px currentColor; }
+    }
+
+    /* ---- Rating -- click-to-set stars with a pure-CSS hover preview.
+       Rating.cpp renders stars in *reverse* (maxStars..1) DOM order on
+       purpose: combined with flex-direction:row-reverse below (which
+       flips them back to the normal 1..maxStars reading order visually),
+       ":hover ~ .lumina-rating-star" selects every *later* DOM sibling --
+       which, because DOM order is reversed, are exactly the stars
+       *before* the hovered one on screen. Hovering star K therefore
+       highlights 1..K with no server round trip at all; only an actual
+       click reports anything back. */
+    .lumina-rating { display: inline-flex; flex-direction: row-reverse; gap: 2px; }
+    .lumina-rating-star {
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+      font-size: 1.4rem;
+      line-height: 1;
+      color: var(--lumina-border);
+      transition: color 0.1s;
+    }
+    .lumina-rating-star-filled { color: var(--lumina-primary); }
+    .lumina-rating-star:hover,
+    .lumina-rating-star:hover ~ .lumina-rating-star {
+      color: var(--lumina-primary);
+    }
+
+    /* Breadcrumb's own structural look (flex row, separator/current-
+       segment styling) is plain inline style, generated per-instance in
+       Breadcrumb.cpp -- the one thing that can't be, same as everywhere
+       else in this stylesheet, is a real :hover rule. */
+    .lumina-breadcrumb-link:hover { opacity: 1; text-decoration: underline; }
+
     /* Tooltip needs a real :hover rule -- inline style can express the
        label's own look (see Tooltip::wrap) but never the hover-triggered
        show/hide itself, the same constraint Spinner's keyframes has. One
@@ -565,13 +624,44 @@
       }
     }
 
+    // data-lumina-scroll-to is not a real DOM behavior -- an attribute by
+    // itself never scrolls anything, it's just data. This is what gives it
+    // meaning: whichever widget wants the *client's* real scroll position
+    // to follow a server-computed value (LogPanel's "stay pinned to the
+    // newest line" behavior is the one user of this today -- see
+    // ListView.h's own detail::buildListView doc comment) sets this
+    // attribute like any other, and it patches through the ordinary
+    // setAttributes path (case "setAttributes" above) exactly like any
+    // other attribute -- no new patch op needed. Applying its *meaning* --
+    // actually moving scrollTop -- is a separate step, run once per
+    // incoming message after every patch in it has landed, rather than
+    // threaded through each of setOutput/addChild/setAttributes
+    // individually: simpler to reason about (one sweep, always correct
+    // regardless of which path introduced or changed the attribute) at the
+    // cost of a full-document querySelectorAll per message, which is cheap
+    // -- in practice zero or one matching element exists at a time.
+    function applyPendingScrollTargets() {
+      document.querySelectorAll("[data-lumina-scroll-to]").forEach((el) => {
+        const target = parseFloat(el.dataset.luminaScrollTo);
+        if (!Number.isNaN(target)) el.scrollTop = target;
+      });
+    }
+
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
       // Server::broadcastText sends one patch object; broadcastPatches
       // sends an array (a whole re-render's worth of ops in one message).
       const patches = Array.isArray(data) ? data : [data];
       patches.forEach(applyPatch);
+      applyPendingScrollTargets();
     };
+
+    // Same sweep for whatever data-lumina-scroll-to elements are already
+    // in the page's initial server-rendered HTML (a LogPanel that's
+    // already full at first load, say) -- nothing above runs until the
+    // first WebSocket message arrives, so without this, the page would
+    // sit scrolled to the top until that first patch happens to touch it.
+    applyPendingScrollTargets();
 
     // Reports every data-lumina-event interaction back to the server as
     // {"event": eventName, "target": id, "value": ...}, matching what
@@ -657,18 +747,31 @@
     function throttle(fn, intervalMs) {
       let lastRun = 0;
       let trailingTimer = null;
+      // `latestArgs` is updated on *every* call, not just the ones that
+      // actually run `fn` -- the trailing-edge timer below always reads
+      // it at fire time, not at scheduling time. Without this, several
+      // calls landing inside one throttle window (typing several
+      // characters, or several pointermoves, within one interval) would
+      // schedule the trailing timer once on the *first* of them and then
+      // silently ignore every later call's own args -- the eventual
+      // catch-up send would reflect whatever was current when the window
+      // opened, not the most recent state, e.g. reporting "he" as the
+      // trailing-edge value for a field the user had already typed
+      // "hello" into by the time the timer fired.
+      let latestArgs = null;
       return (...args) => {
+        latestArgs = args;
         const now = Date.now();
         const remaining = intervalMs - (now - lastRun);
         if (remaining <= 0) {
           if (trailingTimer) { clearTimeout(trailingTimer); trailingTimer = null; }
           lastRun = now;
-          fn(...args);
+          fn(...latestArgs);
         } else if (!trailingTimer) {
           trailingTimer = setTimeout(() => {
             trailingTimer = null;
             lastRun = Date.now();
-            fn(...args);
+            fn(...latestArgs);
           }, remaining);
         }
       };
@@ -689,6 +792,246 @@
       send();
     }
     document.addEventListener("scroll", handleScrollEvent, true);
+
+    // Live-keystroke reporting: same {"event", "target", "value"} shape
+    // and readValue() as click/change (see handleDelegatedEvent above),
+    // but throttled instead of sent immediately on every firing -- unlike
+    // a click or a committed "change", a fast typist can produce many
+    // native "input" events per second, and TextInput.h's own doc
+    // comment explains why "change" stays this framework's *default* for
+    // exactly that reason. A widget that wants live-as-you-type reporting
+    // anyway opts in per-instance by rendering
+    // data-lumina-event="input" instead of "change" -- nothing here is
+    // specific to any one widget; Autocomplete (see Autocomplete.h) is
+    // the first (and, at time of writing, only) one that does.
+    //
+    // Throttled at a slower cadence than scroll/drag (300ms, not 60ms) --
+    // typing doesn't need to feel as instantaneous as a physical drag or
+    // a scroll gesture tracking the cursor 1:1, and a longer window means
+    // meaningfully fewer round trips for the same amount of typing.
+    // Delegated on `document` and keyed by element *id* (a plain string,
+    // not a DOM node reference) the same way scroll's own senders are --
+    // never closing over a specific element object is what keeps this
+    // immune to the "listener dies when the node gets replaced" problem
+    // (see handleDelegatedEvent's own doc comment, and -- the sharper
+    // version of the same problem -- the pointer-drag primitive's own
+    // doc comment on a node getting replaced *mid-gesture*): every field
+    // this reads (`el`, `value`) is recomputed fresh from the current
+    // event on every call, nothing is captured once and reused.
+    const inputSenders = new Map(); // element id -> throttled sender
+    function handleInputEvent(event) {
+      const el = event.target.closest("[data-lumina-event]");
+      if (!el || el.dataset.luminaEvent !== "input") return;
+      let send = inputSenders.get(el.id);
+      if (!send) {
+        send = throttle((targetId, value) => {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          ws.send(JSON.stringify({ event: "input", target: targetId, value }));
+        }, 300);
+        inputSenders.set(el.id, send);
+      }
+      send(el.dataset.luminaTarget || el.id, readValue(event.target));
+    }
+    document.addEventListener("input", handleInputEvent);
+
+    // Pointer-drag reporting: dragstart/drag/dragend on
+    // [data-lumina-drag] elements, all three reporting {"event",
+    // "target", "value"} in the same shape click/change/scroll already
+    // use -- EventRouter needed no server-side change at all (it already
+    // dispatches on arbitrary (targetId, eventName) pairs, see
+    // EventRouter.h's own doc comment), this is purely a client-side
+    // addition. Built for Knob (rotary input -- an angle from pointer
+    // position relative to its own center) and, later, Splitter
+    // (resizable pane -- a delta from drag start) -- see
+    // lumina-widget-roadmap.md's own Tier 2 entry for why this needed a
+    // real design pass before either widget could exist.
+    //
+    // `value` is "<x>,<y>" -- the pointer's position relative to the
+    // *drag-marked element's own* top-left corner (via
+    // getBoundingClientRect()), not viewport-absolute coordinates and not
+    // a delta from drag start. Deliberately: a delta-only payload would
+    // be enough for a Splitter but useless for a Knob (which needs an
+    // angle around its own center, not a movement vector), while
+    // viewport-absolute coordinates would need the server to somehow
+    // know the element's on-screen position -- something this
+    // architecture never lets the server assume, since layout is
+    // entirely the browser's job. Element-relative position needs
+    // nothing extra: a widget already knows its own width/height (it set
+    // them when it was constructed), so a server-side handler can derive
+    // a delta (this call's x minus the previous one, both already
+    // element-relative) or an angle (atan2 against width/2, height/2)
+    // equally easily from this one payload shape -- see Knob.h's own
+    // build() for the angle case.
+    //
+    // Three events, not one, mirroring the natural gesture lifecycle:
+    // "dragstart" (once, on pointerdown) lets a handler snapshot whatever
+    // it needs before the gesture starts moving; "drag" (many, throttled
+    // the same leading-edge-immediate way scroll already is -- see
+    // throttle()'s own doc comment for why leading-edge, not a debounce)
+    // drives a live-tracking visual; "dragend" (once, on pointerup/
+    // pointercancel, never throttled -- the final position must always
+    // arrive even if it lands inside a throttle window that would
+    // otherwise have swallowed it) is where a handler commits to real
+    // State<T> rather than a preview-only value. A widget can wire all
+    // three to the same handler if it doesn't care about the distinction
+    // (Knob only needs "drag").
+    function relativePointerPosition(el, event) {
+      const rect = el.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    }
+
+    function sendDragEvent(eventName, el, x, y) {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        event: eventName,
+        target: el.dataset.luminaTarget || el.id,
+        value: `${x},${y}`,
+      }));
+    }
+
+    function handleDragStart(event) {
+      const el = event.target.closest("[data-lumina-drag]");
+      // Only the primary mouse button starts a drag -- a right-click has
+      // no business starting one (touch/pen contacts report button 0
+      // too, so this doesn't exclude them).
+      if (!el || (event.button !== undefined && event.button !== 0)) return;
+
+      // Best-effort only -- see the big comment below for why neither
+      // its success, nor `el` staying attached to the document at all,
+      // is required for the rest of this gesture to keep working.
+      // setPointerCapture can also simply throw (a DOMException, "no
+      // active pointer with the given id") when the browser doesn't
+      // consider this pointerId part of its own active-pointers list --
+      // not just theoretical, some automation/testing input paths and
+      // some embedded-webview pointer implementations hit this too.
+      try {
+        el.setPointerCapture(event.pointerId);
+      } catch (err) {
+        // Ignored -- see above.
+      }
+
+      const elId = el.id;
+      // Re-resolves the *live* element by id on every use below, instead
+      // of closing over `el` directly. A server-driven re-render can
+      // swap `el` out for a same-id-but-different-object replacement
+      // *during* this very gesture -- and unlike every other event this
+      // framework reports, that's not a rare coincidence here: this
+      // gesture's own throttled "drag" reports are exactly what change
+      // Knob's value, which VNode diffing applies as a wholesale
+      // setOutput/outerHTML replacement of this leaf node (see
+      // Diff.cpp's own leaf/container branch). Pointer capture is
+      // released the instant its element leaves the document (part of
+      // the Pointer Events spec, not a bug here), and a listener
+      // attached directly to the old `el` would simply go silent from
+      // that point on -- the drag would visually freeze until release,
+      // exactly the "listener dies when the node gets replaced" problem
+      // handleDelegatedEvent's document-level click/change delegation
+      // already exists to solve (see its own doc comment above), just
+      // triggered by this gesture's own side effect rather than an
+      // unrelated one elsewhere on the page. The fix is the same one:
+      // the two listeners below attach to `document`, not `el` or
+      // whatever `el` used to be -- document itself is never replaced.
+      function currentEl() {
+        return document.getElementById(elId) || el;
+      }
+
+      const start = relativePointerPosition(currentEl(), event);
+      sendDragEvent("dragstart", currentEl(), start.x, start.y);
+
+      const sendDrag = throttle((x, y) => sendDragEvent("drag", currentEl(), x, y), 60);
+
+      function onMove(moveEvent) {
+        if (moveEvent.pointerId !== event.pointerId) return;
+        const pos = relativePointerPosition(currentEl(), moveEvent);
+        sendDrag(pos.x, pos.y);
+      }
+      function onEnd(endEvent) {
+        if (endEvent.pointerId !== event.pointerId) return;
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onEnd);
+        document.removeEventListener("pointercancel", onEnd);
+        const pos = relativePointerPosition(currentEl(), endEvent);
+        sendDragEvent("dragend", currentEl(), pos.x, pos.y);
+      }
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onEnd);
+      document.addEventListener("pointercancel", onEnd);
+    }
+    document.addEventListener("pointerdown", handleDragStart);
+
+    // File upload: [data-lumina-upload] file inputs POST the selected
+    // file's raw bytes straight to `/upload/:id` (see Server::onUpload's
+    // own doc comment for the server half) -- not `multipart/form-data`.
+    // A modern browser can hand a `File` object directly to
+    // XMLHttpRequest as the request body with no extra encoding step, so
+    // there is no boundary/part format to build client-side or parse
+    // server-side; the one thing a raw body can't carry that multipart
+    // would have -- the filename -- travels instead as a percent-encoded
+    // `X-Lumina-Filename` header (raw header values are effectively
+    // ASCII-only, so anything outside that range has to be escaped; see
+    // Server::decodeUriComponent() for the matching server-side decode).
+    //
+    // This does not go through handleDelegatedEvent/data-lumina-event at
+    // all -- a file's bytes can't be JSON-stringified as a `value`
+    // string the way every other widget's report can, so this is its
+    // own dedicated listener with its own marker attribute, the same
+    // "a genuinely different shape of data needs its own mechanism"
+    // reasoning pointer-drag's own data-lumina-drag took.
+    //
+    // Progress is tracked purely client-side, via XMLHttpRequest's own
+    // `upload.onprogress` -- deliberately never round-tripped to the
+    // server at all. The browser already knows exactly how many bytes
+    // it has sent; asking the server to also track and report that back
+    // over the WebSocket would be slower, redundant chatter for a number
+    // the client already has first-hand, and would need a whole second
+    // "which HTTP upload does this WS connection's progress belong to"
+    // correlation mechanism to even wire up. The progress fill element
+    // this writes `style.width` to directly is therefore the one place
+    // in this entire file that mutates the DOM outside of applyPatch()
+    // -- deliberately: FileUpload.h's own build() renders it once with
+    // width:0%, and nothing server-side ever re-renders it mid-upload
+    // (there's no State<T> tracking a percentage to re-render *from*),
+    // so there's no ordinary patch this could conflict with.
+    //
+    // What *does* stay server-authoritative: once the upload finishes,
+    // the exact same Server::onUpload() handler that received the bytes
+    // is free to call State<T>::set() like any other handler -- that
+    // ordinary re-render (not a separate "upload finished" WS event) is
+    // what updates whatever status text a FileUpload shows, the same
+    // "the meaningful application event still flows through the normal
+    // pipeline" resolution www/index.html's own input-event section
+    // reaches for a different reason.
+    function handleFileUploadChange(event) {
+      const el = event.target.closest("[data-lumina-upload]");
+      if (!el || !el.files || el.files.length === 0) return;
+      const file = el.files[0];
+      const targetId = el.dataset.luminaTarget || el.id;
+      const fill = document.getElementById(targetId + "-progress-fill");
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/upload/${encodeURIComponent(targetId)}`);
+      xhr.setRequestHeader("X-Lumina-Filename", encodeURIComponent(file.name));
+      xhr.upload.addEventListener("progress", (progressEvent) => {
+        if (!progressEvent.lengthComputable || !fill) return;
+        fill.style.width = `${Math.round((progressEvent.loaded / progressEvent.total) * 100)}%`;
+      });
+      xhr.addEventListener("loadend", () => {
+        // Reset regardless of success/failure -- a bar stuck at 100% (or
+        // wherever it was when an error cut the upload short) with no
+        // surrounding context isn't useful feedback either way; the
+        // server's own re-render on success is what carries the real
+        // outcome, via whatever status text the application chose.
+        if (fill) fill.style.width = "0%";
+        // Without this, re-selecting the exact same file wouldn't fire
+        // "change" at all (a native <input type="file"> only fires it
+        // when its value actually changes) -- clearing it here is what
+        // lets the same file be re-uploaded, e.g. after editing it
+        // externally.
+        el.value = "";
+      });
+      xhr.send(file);
+    }
+    document.addEventListener("change", handleFileUploadChange);
   </script>
 </body>
 </html>

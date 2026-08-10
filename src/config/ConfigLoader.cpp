@@ -55,6 +55,9 @@ void mergeFromFile(ServerConfig& config, const std::string& path) {
     if (json.contains("tickIntervalMs")) {
         config.tickInterval = std::chrono::milliseconds(json.at("tickIntervalMs").get<std::int64_t>());
     }
+    if (json.contains("maxUploadBytes")) {
+        config.maxUploadBytes = json.at("maxUploadBytes").get<std::uint64_t>();
+    }
     if (json.contains("ssl")) {
         const auto& ssl = json.at("ssl");
         if (ssl.contains("enabled")) config.ssl.enabled = ssl.at("enabled").get<bool>();
@@ -93,6 +96,8 @@ void mergeFromArgs(ServerConfig& config, int argc, char** argv) {
             config.logLevel = std::string(valueOf(arg));
         } else if (isFlag(arg, "--static-root")) {
             config.staticRoot = std::string(valueOf(arg));
+        } else if (isFlag(arg, "--max-upload-bytes")) {
+            config.maxUploadBytes = std::stoull(std::string(valueOf(arg)));
         } else {
             throw std::invalid_argument("unrecognized argument: " + std::string(arg));
         }
@@ -138,6 +143,8 @@ void ConfigLoader::printUsage() {
         "  --tick-ms=N         Broadcast tick interval in milliseconds (default: 1000)\n"
         "  --log-level=LEVEL   trace|debug|info|warn|error (default: info)\n"
         "  --static-root=PATH  Directory containing index.html (default: www)\n"
+        "  --max-upload-bytes=N  Hard cap on one upload's body size, in bytes\n"
+        "                      (default: 20971520, i.e. 20 MiB)\n"
         "  --help              Show this message\n";
 }
 

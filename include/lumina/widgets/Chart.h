@@ -6,6 +6,7 @@
 #define PROJECT_CHART_H
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "lumina/core/VNode.h"
@@ -112,6 +113,34 @@ namespace lumina::widgets {
             lumina::style::Style visualStyle;
             lumina::style::Attributes customAttributes;
     };
+
+    // Implementation detail shared with LiveChart -- not part of the
+    // public widget API (nothing outside this catalog's own .cpp files
+    // should call it directly).
+    namespace detail {
+        // Draws everything inside a chart's plot area -- gridlines, bars,
+        // line/points, pie slices, axis labels, legend -- as inner SVG
+        // markup with NO outer <svg ...>...</svg> wrapper: the caller
+        // owns that (its id, dimensions, Style, and Attributes differ per
+        // widget), this owns only the data-driven drawing that Chart and
+        // LiveChart would otherwise duplicate byte-for-byte. Pulled out
+        // of Chart::build() verbatim, not reimplemented -- see Chart.cpp
+        // for the actual logic and its own inline commentary.
+        //
+        // @param lastLinePointsOut When non-null and `kind` is Line,
+        //        filled with the final on-screen (x, y) pixel coordinate
+        //        of each series' most recent point, in series order --
+        //        what LiveChart needs to draw a "new data just arrived"
+        //        pulse without recomputing this chart's own padding/scale
+        //        math a second time. Left untouched for Bar/Pie (a pulse
+        //        on a bar or a pie slice isn't a well-defined single
+        //        point the same way a line's newest sample is).
+        std::string renderChartInner(
+            Chart::Kind kind, float widthPx, float heightPx,
+            const std::vector<std::string>& labels, const std::vector<Chart::Series>& series,
+            bool showAxis, bool showLegend,
+            std::vector<std::pair<float, float>>* lastLinePointsOut = nullptr);
+    } // namespace detail
 } // widgets
 // lumina
 

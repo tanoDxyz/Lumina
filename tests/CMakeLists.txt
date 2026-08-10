@@ -7,6 +7,7 @@
 find_package(Catch2 CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
+
 add_executable(lumina_tests
     VNodeTests.cpp
     DiffTests.cpp
@@ -17,6 +18,20 @@ add_executable(lumina_tests
     WidgetSmokeTests.cpp
     BuilderTests.cpp
     EventBindingTests.cpp
+    LiveChartTests.cpp
+    LogPanelTests.cpp
+    NotificationCenterTests.cpp
+    TreeTests.cpp
+    StepperTests.cpp
+    TimelineTests.cpp
+    GlowButtonTests.cpp
+    GaugeTests.cpp
+    RatingTests.cpp
+    BreadcrumbTests.cpp
+    CalendarTests.cpp
+    KnobTests.cpp
+    AutocompleteTests.cpp
+    FileUploadTests.cpp
     ${CMAKE_SOURCE_DIR}/src/core/VNode.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Diff.cpp
     ${CMAKE_SOURCE_DIR}/src/core/EventRouter.cpp
@@ -27,6 +42,22 @@ add_executable(lumina_tests
     ${CMAKE_SOURCE_DIR}/src/widgets/Picker.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Label.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Chart.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/LiveChart.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/ListView.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/LogPanel.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/NotificationCenter.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Tree.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Stepper.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Timeline.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/GlowButton.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Gauge.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Rating.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Breadcrumb.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Calendar.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Knob.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Row.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Column.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Card.cpp

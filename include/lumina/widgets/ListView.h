@@ -5,6 +5,7 @@
 #ifndef PROJECT_LISTVIEW_H
 #define PROJECT_LISTVIEW_H
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "lumina/core/VNode.h"
@@ -87,6 +88,40 @@ namespace lumina::widgets {
             lumina::style::Style visualStyle;
             lumina::style::Attributes customAttributes;
     };
+
+    // Implementation detail shared with LogPanel -- not part of the
+    // public widget API. See Chart.h's own `detail::renderChartInner`
+    // for why this split exists at all: a widget that wants to compose
+    // ListView's virtualization internally (rather than exposing a raw
+    // ListView member a caller could reach into) can't just construct a
+    // local ListView and call build() on it -- ListView's own destructor
+    // unconditionally self-registers its output with whatever
+    // BuilderScope is currently active (see ~ListView()), which would
+    // double-register when the composing widget's own build() runs
+    // inside one. Calling this free function instead builds the exact
+    // same markup ListView::build() does (it's the same code -- see
+    // ListView.cpp), with no owning object whose destructor could fire.
+    namespace detail {
+        // @param forceScrollTo When set, the rendered container carries a
+        //        `data-lumina-scroll-to` attribute at this value -- the
+        //        client (see www/index.html's applyPendingScrollTargets())
+        //        sets the real DOM element's `.scrollTop` to match after
+        //        applying patches, which is what lets a widget drive the
+        //        reader's actual scroll position from the server (LogPanel
+        //        pinning to the newest line -- see its own doc comment) --
+        //        something `scrollOffset` alone cannot do, since that only
+        //        ever controls *which items get built*, not where the
+        //        browser's native scrollbar sits. std::nullopt (the
+        //        default, and all ListView::build() ever passes) omits the
+        //        attribute entirely, leaving the client's scroll position
+        //        exactly where the reader last put it -- ListView's own
+        //        scrollOffset is, and remains, purely reader-driven.
+        lumina::core::VNode buildListView(
+            const std::string& id, int itemCount, float itemHeightPx, float viewportHeightPx,
+            float scrollOffset, const ListView::ItemBuilder& itemBuilder,
+            const lumina::style::Style& visualStyle, const lumina::style::Attributes& customAttributes,
+            std::optional<float> forceScrollTo = std::nullopt);
+    } // namespace detail
 } // widgets
 // lumina
 

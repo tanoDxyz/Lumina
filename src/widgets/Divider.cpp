@@ -5,6 +5,7 @@
 #include "lumina/widgets/Divider.h"
 
 #include "lumina/core/Builder.h"
+#include "lumina/widgets/detail/LeafElement.h"
 
 #include <utility>
 
@@ -16,10 +17,8 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Divider::build() const {
-        std::string html = "<div id=\"" + id + "\" class=\"lumina-divider\" style=\"height:1px;width:100%;" +
-                            lumina::core::escapeHtml(lumina::style::toCss(visualStyle)) + "\"" +
-                            customAttributes.toHtml() + ">" + "</div>";
-        return lumina::core::VNode(id, std::move(html));
+        return detail::buildLeafElement(id, "div", "lumina-divider", "height:1px;width:100%;", visualStyle,
+                                         customAttributes, "");
     }
 } // widgets
 // lumina

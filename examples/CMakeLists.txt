@@ -67,6 +67,17 @@ add_lumina_widget_example(lumina_example_button button_example.cpp
 add_lumina_widget_example(lumina_example_chart chart_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Chart.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_livechart live_chart_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Chart.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/LiveChart.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_logpanel live_log_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/ListView.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/LogPanel.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_notificationcenter notification_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/NotificationCenter.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
 add_lumina_widget_example(lumina_example_checkbox checkbox_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Checkbox.cpp)
 add_lumina_widget_example(lumina_example_colorpicker colorpicker_example.cpp
@@ -115,6 +126,32 @@ add_lumina_widget_example(lumina_example_table table_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
 add_lumina_widget_example(lumina_example_tabs tabs_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Tabs.cpp)
+add_lumina_widget_example(lumina_example_tree tree_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Tree.cpp)
+add_lumina_widget_example(lumina_example_stepper stepper_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Stepper.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_timeline timeline_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Timeline.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_glowbutton glow_button_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/GlowButton.cpp)
+add_lumina_widget_example(lumina_example_gauge gauge_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Gauge.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Slider.cpp)
+add_lumina_widget_example(lumina_example_rating rating_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Rating.cpp)
+add_lumina_widget_example(lumina_example_breadcrumb breadcrumb_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Breadcrumb.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_calendar calendar_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Calendar.cpp)
+add_lumina_widget_example(lumina_example_knob knob_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Knob.cpp)
+add_lumina_widget_example(lumina_example_autocomplete autocomplete_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp)
+add_lumina_widget_example(lumina_example_fileupload fileupload_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp)
 add_lumina_widget_example(lumina_example_textarea textarea_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextArea.cpp)
 add_lumina_widget_example(lumina_example_textinput textinput_example.cpp
@@ -132,9 +169,12 @@ add_lumina_widget_example(lumina_example_tooltip tooltip_example.cpp
 # needed on their own).
 add_lumina_widget_example(lumina_example_gallery gallery_example.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Card.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Avatar.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Badge.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Breadcrumb.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Calendar.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Checkbox.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Chart.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Chip.cpp
@@ -143,20 +183,31 @@ add_lumina_widget_example(lumina_example_gallery gallery_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Dialog.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Divider.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Expansion.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Gauge.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/GlowButton.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Image.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Knob.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Link.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/ListView.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/LiveChart.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/LogPanel.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Menu.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/NotificationCenter.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/NumberInput.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Picker.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/ProgressBar.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/RadioGroup.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Rating.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Slider.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Spinner.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Stepper.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Switch.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Table.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Tabs.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextArea.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Timeline.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TimePicker.cpp
-    ${CMAKE_SOURCE_DIR}/src/widgets/Tooltip.cpp)
+    ${CMAKE_SOURCE_DIR}/src/widgets/Tooltip.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Tree.cpp)

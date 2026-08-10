@@ -20,6 +20,9 @@ void ServerConfig::validate() const {
     if (!std::filesystem::exists(staticRoot)) {
         throw std::invalid_argument("staticRoot directory does not exist: " + staticRoot);
     }
+    if (maxUploadBytes == 0) {
+        throw std::invalid_argument("maxUploadBytes must be positive");
+    }
 }
 
 bool ServerConfig::resolveSsl(bool builtWithTls, std::string& reasonIfDisabled) const {

@@ -5,6 +5,7 @@
 #include "lumina/widgets/Badge.h"
 
 #include "lumina/core/Builder.h"
+#include "lumina/widgets/detail/LeafElement.h"
 
 #include <utility>
 
@@ -16,12 +17,10 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Badge::build() const {
-        std::string html = "<span id=\"" + id +
-                            "\" class=\"lumina-badge\" style=\"display:inline-block;border-radius:999px;padding:2px 10px;"
-                            "font-size:0.75rem;line-height:1.4;" +
-                            lumina::core::escapeHtml(lumina::style::toCss(visualStyle)) + "\"" +
-                            customAttributes.toHtml() + ">" + lumina::core::escapeHtml(text) + "</span>";
-        return lumina::core::VNode(id, std::move(html));
+        return detail::buildLeafElement(
+            id, "span", "lumina-badge",
+            "display:inline-block;border-radius:999px;padding:2px 10px;font-size:0.75rem;line-height:1.4;",
+            visualStyle, customAttributes, lumina::core::escapeHtml(text));
     }
 } // widgets
 // lumina

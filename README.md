@@ -99,27 +99,9 @@ cmake --build cmake-build-debug -j 8
 
 `./project` itself is just the framework's own run flow — load config, construct a `Server`, run it — with no widgets of its own, so it serves an empty page on `http://127.0.0.1:8080` by default (see `config/lumina.config.json`). For the widget catalog — theme switching, a virtualized 5,000-row list, per-connection responsive layout, live connection tracking, and a standalone example per widget in both API styles — see [`examples/`](examples/) instead.
 
-### As a dependency in another project
-
-The build above also produces a `lumina::lumina` CMake target — the same
-library `project`/`examples/` link against. Pull it into another project via
-`FetchContent`:
-
-```cmake
-include(FetchContent)
-FetchContent_Declare(lumina GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git GIT_TAG v0.1.0)
-FetchContent_MakeAvailable(lumina)
-target_link_libraries(your_app PRIVATE lumina::lumina)
-```
-
-Building `lumina::lumina` alone (not the top-level project) skips `examples/`
-and `tests/` — see the `LUMINA_IS_TOP_LEVEL` check in `CMakeLists.txt`. Your
-own project still needs `asio`, `unofficial-uwebsockets`, and
-`nlohmann-json` resolvable (e.g. via the same vcpkg toolchain file) — `FetchContent` doesn't vendor those.
-
 ## Quick Start
 
-The seven things you need to write your first Lumina app.
+The eight things you need to write your first Lumina app, and ship it.
 
 ### 1. Start a server
 
@@ -139,24 +121,37 @@ HTTP; see [SSL](#7-build-with-ssl) below for `Server<true>`.
 
 ### 2. Build a UI
 
-A UI is a tree of widgets, built by a function that returns a `VNode`:
+A UI is a tree of widgets, built by a function that returns a `VNode`. Two
+ways to build the same tree — pick whichever reads better for the tree in
+front of you, mix freely, both produce byte-identical output:
 
 ```cpp
 using namespace lumina::widgets;
 using namespace lumina::layouts;
 
-lumina::core::VNode buildUi() {
+// explicit: construct each widget, .build() it, attach via .addChild()
+lumina::core::VNode buildUiExplicit() {
     Column root("app-root");
     root.addChild(Label("hello-label", "Hello, Lumina").build());
     return root.build();
 }
 
-lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
+// builder DSL: a bare Widget(...) statement inside a Row/Column/Card body
+// attaches itself automatically -- no .addChild() calls
+lumina::core::VNode buildUiDsl() {
+    return Column(ColumnProps{.id = "app-root"}, [] {
+        Label("hello-label", "Hello, Lumina");
+    }).build();
+}
+
+lumina::net::Server<false> server(std::move(config), buildUiExplicit().getOutput());
 ```
 
 `Row`/`Column`/`Card` hold other widgets. Every widget has a `.build()` that
 returns a `VNode`. See [`docs/WIDGETS.md`](docs/WIDGETS.md) for the full
-catalog and [`docs/LAYOUTS.md`](docs/LAYOUTS.md) for containers.
+catalog, [`docs/LAYOUTS.md`](docs/LAYOUTS.md) for containers, and
+[`docs/CORE.md`](docs/CORE.md#builder-dsl) for how the DSL's
+auto-attachment actually works (plus its one sharp edge, documented there).
 
 ### 3. Style a widget
 
@@ -248,6 +243,25 @@ if (useSsl) {
 SSL is opt-in at both build time and config time — a missing cert/key or a
 non-TLS build falls back to plain HTTP instead of crashing. See `main.cpp`
 for the full pattern.
+
+### 8. Use Lumina as a library
+
+Building this repo also produces a `lumina::lumina` CMake target — the same
+library `project`/`examples/` link against. Pull it into another project via
+`FetchContent`:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(lumina GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git GIT_TAG v0.1.0)
+FetchContent_MakeAvailable(lumina)
+target_link_libraries(your_app PRIVATE lumina::lumina)
+```
+
+Building `lumina::lumina` alone (not the top-level project) skips `examples/`
+and `tests/` — see the `LUMINA_IS_TOP_LEVEL` check in `CMakeLists.txt`. Your
+own project still needs `asio`, `unofficial-uwebsockets`, and
+`nlohmann-json` resolvable (e.g. via the same vcpkg toolchain file) —
+`FetchContent` doesn't vendor those.
 
 ## Testing
 

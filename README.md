@@ -91,6 +91,147 @@ cmake --build cmake-build-debug -j 8
 
 `./project` itself is just the framework's own run flow — load config, construct a `Server`, run it — with no widgets of its own, so it serves an empty page on `http://127.0.0.1:8080` by default (see `config/lumina.config.json`). For the widget catalog — theme switching, a virtualized 5,000-row list, per-connection responsive layout, live connection tracking, and a standalone example per widget in both API styles — see [`examples/`](examples/) instead.
 
+### As a dependency in another project
+
+The build above also produces a `lumina::lumina` CMake target — the same
+library `project`/`examples/` link against. Pull it into another project via
+`FetchContent`:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(lumina GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git GIT_TAG main)
+FetchContent_MakeAvailable(lumina)
+target_link_libraries(your_app PRIVATE lumina::lumina)
+```
+
+Building `lumina::lumina` alone (not the top-level project) skips `examples/`
+and `tests/` — see the `LUMINA_IS_TOP_LEVEL` check in `CMakeLists.txt`. Your
+own project still needs `asio`, `unofficial-uwebsockets`, and
+`nlohmann-json` resolvable (e.g. via the same vcpkg toolchain file) — `FetchContent` doesn't vendor those.
+
+## Quick Start
+
+The seven things you need to write your first Lumina app.
+
+### 1. Start a server
+
+```cpp
+#include "lumina/config/ConfigLoader.hpp"
+#include "lumina/net/Server.hpp"
+
+int main(int argc, char** argv) {
+    auto config = lumina::config::ConfigLoader::load(argc, argv);
+    lumina::net::Server<false> server(std::move(config));
+    server.runWithSignalHandling();
+}
+```
+
+Build and run it, then open `http://127.0.0.1:8080`. `Server<false>` is plain
+HTTP; see [SSL](#7-build-with-ssl) below for `Server<true>`.
+
+### 2. Build a UI
+
+A UI is a tree of widgets, built by a function that returns a `VNode`:
+
+```cpp
+using namespace lumina::widgets;
+using namespace lumina::layouts;
+
+lumina::core::VNode buildUi() {
+    Column root("app-root");
+    root.addChild(Label("hello-label", "Hello, Lumina").build());
+    return root.build();
+}
+
+lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
+```
+
+`Row`/`Column`/`Card` hold other widgets. Every widget has a `.build()` that
+returns a `VNode`. See [`docs/WIDGETS.md`](docs/WIDGETS.md) for the full
+catalog and [`docs/LAYOUTS.md`](docs/LAYOUTS.md) for containers.
+
+### 3. Style a widget
+
+```cpp
+Label hello("hello-label", "Hello, Lumina");
+hello.style().textColor = lumina::style::Color::rgb(0x4c, 0x8d, 0xff);
+hello.style().fontSize = 24;
+```
+
+Every widget has `.style()`, compiling straight to inline CSS — no
+stylesheet. See [`docs/STYLE.md`](docs/STYLE.md).
+
+### 4. Handle clicks
+
+```cpp
+lumina::core::State<int> count(0);
+
+Button button("inc-btn", "Click me");
+button.onClick([&count](const std::string&) {
+    count.update([](int v) { return v + 1; });
+});
+```
+
+Then tell the server to re-render whenever `count` changes:
+
+```cpp
+server.renderOn(buildUi, count);
+```
+
+Every interactive widget has `.on(eventName, handler)` plus a shortcut like
+`.onClick()`/`.onChange()`. See [`docs/CORE.md`](docs/CORE.md).
+
+### 5. Listen on custom paths
+
+Alongside the reactive UI, register plain HTTP routes on the same server:
+
+```cpp
+server.onGet("/status", [](auto* res, auto* req) {
+    res->end("OK");
+});
+```
+
+`onGet`/`onPost`/`onPut`/`onDelete`/... cover the standard verbs. See
+[`docs/SERVER.md`](docs/SERVER.md#custom-http-routes) for building full
+pages, file uploads/downloads, and extra reactive pages.
+
+### 6. Configure the server
+
+Settings are merged in order — defaults, then `config/lumina.config.json`,
+then CLI flags (CLI always wins):
+
+```json
+{ "host": "0.0.0.0", "port": 8080, "logLevel": "info" }
+```
+
+```bash
+./project --port=9090 --log-level=debug
+```
+
+See [`docs/SERVER.md`](docs/SERVER.md#config) for every field and flag.
+
+### 7. Build with SSL
+
+TLS support is compiled in by default (`LUMINA_ENABLE_SSL`, on unless you
+turn it off). Turn it on at runtime by pointing the config at a cert/key:
+
+```json
+"ssl": { "enabled": true, "certFile": "certs/dev-cert.pem", "keyFile": "certs/dev-key.pem" }
+```
+
+```cpp
+#ifdef LUMINA_SSL_ENABLED
+if (useSsl) {
+    lumina::net::Server<true> server(std::move(config));
+    server.runWithSignalHandling();
+}
+#endif
+```
+
+SSL is opt-in at both build time and config time — a missing cert/key or a
+non-TLS build falls back to plain HTTP instead of crashing. See `main.cpp`
+for the full pattern.
+
 ## Testing
 
 ```bash

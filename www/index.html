@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Lumina — Phase 0</title>
+  <title>Lumina</title>
+  <!-- Inline data-URI favicon, not a separate file under www/ -- Server only
+       ever reads staticRoot/index.html itself (see loadIndexHtml()); it has
+       no generic static-file route a /favicon.svg link could resolve
+       against without an app registering its own onGet() for it. -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGxpbmUgeDE9IjE0IiB5MT0iMzIiIHgyPSI0MiIgeTI9IjEyIiBzdHJva2U9IiM0YzhkZmYiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGxpbmUgeDE9IjE0IiB5MT0iMzIiIHgyPSI0MiIgeTI9IjMyIiBzdHJva2U9IiM0YzhkZmYiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGxpbmUgeDE9IjE0IiB5MT0iMzIiIHgyPSI0MiIgeTI9IjUyIiBzdHJva2U9IiM0YzhkZmYiIHN0cm9rZS13aWR0aD0iNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iNDIiIGN5PSIxMiIgcj0iOCIgZmlsbD0iIzZlYTNmZiIvPjxjaXJjbGUgY3g9IjQyIiBjeT0iMzIiIHI9IjgiIGZpbGw9IiM2ZWEzZmYiLz48Y2lyY2xlIGN4PSI0MiIgY3k9IjUyIiByPSI4IiBmaWxsPSIjNmVhM2ZmIi8+PGNpcmNsZSBjeD0iMTQiIGN5PSIzMiIgcj0iMTQiIGZpbGw9IiM0YzhkZmYiLz48L3N2Zz4K">
   <style>
     /* ===================================================================
        DEFAULT WIDGET STYLING -- a separate concern from lumina::style::

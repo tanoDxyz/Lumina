@@ -1,0 +1,29 @@
+<svg width="440" height="120" viewBox="0 0 440 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lumina">
+  <defs>
+    <linearGradient id="lumina-node-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4c8dff"/>
+      <stop offset="100%" stop-color="#8c5cff"/>
+    </linearGradient>
+    <filter id="lumina-glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Icon: a state node branching to three widget nodes, the VNode diff/patch tree at the framework's core -->
+  <g filter="url(#lumina-glow)">
+    <line x1="34" y1="60" x2="70" y2="30" stroke="#4c8dff" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="34" y1="60" x2="70" y2="60" stroke="#4c8dff" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="34" y1="60" x2="70" y2="90" stroke="#4c8dff" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="70" cy="30" r="7" fill="url(#lumina-node-grad)"/>
+    <circle cx="70" cy="60" r="7" fill="url(#lumina-node-grad)"/>
+    <circle cx="70" cy="90" r="7" fill="url(#lumina-node-grad)"/>
+    <circle cx="34" cy="60" r="15" fill="url(#lumina-node-grad)"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="112" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="0.5" fill="#161a23">Lumina</text>
+</svg>

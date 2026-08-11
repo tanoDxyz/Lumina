@@ -17,3 +17,7 @@ out/
 
 # Runtime artifacts created by example binaries (e.g. fileupload_example.cpp)
 uploads/
+
+# Local dev TLS cert/key -- see README.md's SSL section for how to generate
+# your own; never commit a private key, even a self-signed localhost one.
+certs/*.pem

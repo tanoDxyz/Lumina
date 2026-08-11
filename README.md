@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.svg">
+    <img alt="Lumina" src="assets/logo-light.svg" width="360">
+  </picture>
+</p>
+
 # Lumina
 
 A reactive, server-authoritative web UI framework for C++23. All state lives on the server; the browser is a thin renderer that applies patches over a WebSocket. No JSX, no template DSL, no client-side framework — just a typed C++ API describing a widget tree, and a keyed diff engine that figures out what changed.
@@ -217,6 +225,15 @@ turn it off). Turn it on at runtime by pointing the config at a cert/key:
 
 ```json
 "ssl": { "enabled": true, "certFile": "certs/dev-cert.pem", "keyFile": "certs/dev-key.pem" }
+```
+
+`certs/*.pem` is gitignored — never commit a private key, even a
+self-signed localhost one. Generate your own local dev cert into the
+existing `certs/` directory:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 730 \
+  -keyout certs/dev-key.pem -out certs/dev-cert.pem -subj "/CN=localhost"
 ```
 
 ```cpp

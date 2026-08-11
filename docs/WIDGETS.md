@@ -17,6 +17,42 @@ row.addChild(b.build());
 Button("inc-btn", "Increment");
 ```
 
+## Which widgets are clickable
+
+Not all of them — clickability isn't universal, it's baked into a widget's
+rendered HTML on a per-widget basis. Two independent things make an element
+clickable: it needs `data-lumina-event="click"` in its markup (the client
+has one delegated `click` listener on `document`, matching by that
+attribute — not a per-element listener), and a handler needs to be
+registered for `(id, "click")` in the `EventRouter`. Both are required.
+
+**23 widgets ship click (or the same-mechanism input/change) via a generic
+`.on()`/`.onClick()`:** Button, GlowButton, Checkbox, RadioGroup, Switch,
+Chip, Picker, Combobox, ColorPicker, DatePicker, TimePicker, NumberInput,
+TextInput, TextArea, Slider, Knob, Splitter, Dialog, Menu, Expansion, Tabs,
+Breadcrumb. **6 more expose named handlers instead** of a generic `.on()`,
+same underlying wiring: Alert (`onDismiss`), Stepper (`onClick`), Tree
+(`onToggle`/`onSelect`/`onCheck`), Calendar, Autocomplete, TagInput.
+**Everything else has none** — Image, Label, Table, Avatar, Badge, Divider,
+Timeline, Tooltip, ProgressBar, and the rest — by design: click doesn't
+make sense as a default for a static display widget.
+
+To add click behavior to one of those anyway, without touching its source:
+
+```cpp
+Image logo("logo-img", "/static/logo.png");
+logo.attributes().set("data-lumina-event", "click"); // Image's build() never sets this itself
+server.events().on("logo-img", "click", [](const std::string&) { /* ... */ });
+```
+
+This works because Image doesn't already claim `data-lumina-event` for
+anything — HTML's first-attribute-wins rule means the same trick silently
+*fails* on a widget that already sets it internally (e.g. Button). The
+permanent version of the same idea is what `GlowButton` demonstrates: a
+small custom widget class that hardcodes `data-lumina-event="click"` into
+its own `build()` and exposes a real `.onClick()` — see the Buttons & tags
+section below and [`glow_button_example.cpp`](../examples/glow_button_example.cpp).
+
 ## Inputs & controls
 
 - **TextInput** — single-line text field (`<input type="text">`).

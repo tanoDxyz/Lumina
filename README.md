@@ -99,7 +99,7 @@ library `project`/`examples/` link against. Pull it into another project via
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(lumina GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git GIT_TAG main)
+FetchContent_Declare(lumina GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git GIT_TAG v0.1.0)
 FetchContent_MakeAvailable(lumina)
 target_link_libraries(your_app PRIVATE lumina::lumina)
 ```

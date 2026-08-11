@@ -18,6 +18,166 @@ incrementButton.onClick([&clickCount](const std::string&) {
 });
 ```
 
+## Building
+
+Two ways to get Lumina: pull it into your own project as a dependency
+(**FetchContent**), or clone and build this repo directly (**from source**).
+Both need the same prerequisites.
+
+### Prerequisites
+
+| Requirement | Notes |
+|---|---|
+| C++23 compiler | Needs `std::format`, concepts, and designated initializers — a recent Clang/AppleClang, GCC, or MSVC |
+| CMake **4.3+** | `cmake_minimum_required(VERSION 4.3)` — CMake 4.x is recent, check `cmake --version` |
+| [vcpkg](https://vcpkg.io) | Supplies the three dependencies below |
+
+Lumina links `asio`, `unofficial-uwebsockets`, and `nlohmann_json` (plus
+`Threads`, from your system). None are vendored — **you** provide them,
+which in practice means vcpkg:
+
+```bash
+git clone https://github.com/microsoft/vcpkg
+./vcpkg/bootstrap-vcpkg.sh          # Windows: .\vcpkg\bootstrap-vcpkg.bat
+./vcpkg/vcpkg install asio nlohmann-json "uwebsockets[ssl]"
+```
+
+Notes on that command:
+- **`uwebsockets[ssl]`** pulls in OpenSSL, enabling `Server<true>` (HTTPS/WSS).
+  Plain `uwebsockets` works too — Lumina degrades to HTTP-only; see
+  [SSL](#7-build-with-ssl).
+- The vcpkg *port* is `nlohmann-json` (hyphen) but the CMake *package* is
+  `nlohmann_json` (underscore). Same for `uwebsockets` → `unofficial-uwebsockets`.
+- Building this repo's test suite additionally needs `catch2`.
+
+Every `cmake` command below needs vcpkg's toolchain file so `find_package()`
+can locate those. Note the path once — you'll reuse it:
+
+```bash
+-DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake
+```
+
+### Method 1 — FetchContent (use Lumina in your project)
+
+CMake clones Lumina at configure time and builds it as part of your project.
+Nothing to install or vendor by hand.
+
+**`CMakeLists.txt`:**
+
+```cmake
+cmake_minimum_required(VERSION 4.3)
+project(my_app)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+FetchContent_Declare(lumina
+    GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git
+    GIT_TAG v0.1.0)
+FetchContent_MakeAvailable(lumina)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE lumina::lumina)
+
+# Server reads staticRoot/index.html at runtime (default staticRoot: "www").
+# It is a real file, not embedded in the library -- copy it next to the
+# binary from the fetched source tree. Same pattern Lumina uses internally.
+add_custom_command(TARGET my_app POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${lumina_SOURCE_DIR}/www $<TARGET_FILE_DIR:my_app>/www)
+```
+
+**Build and run:**
+
+```bash
+cmake -B build -DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build
+cd build && ./my_app
+```
+
+Then open `http://127.0.0.1:8080`. See [Quick Start](#quick-start) for what
+goes in `main.cpp`.
+
+> **Run from the directory that contains `www/`.** `staticRoot` (default
+> `"www"`) resolves against the *current working directory*, not the binary's
+> location — so `./build/my_app` from the project root throws
+> `staticRoot directory does not exist: www`. Either `cd build` first (above),
+> or point it explicitly: `./build/my_app --static-root=build/www`.
+
+What's happening under the hood, and the parts that trip people up:
+
+- **`FetchContent_MakeAvailable`** clones into `build/_deps/lumina-src` and
+  runs Lumina's own `CMakeLists.txt` via `add_subdirectory()`. The clone
+  happens on the *first configure only*; later configures reuse it unless you
+  delete `build/` or change `GIT_TAG`.
+- **Lumina's `find_package()` calls run inside your configure**, using *your*
+  toolchain file. This is why the vcpkg toolchain is required even though you
+  never `find_package` anything yourself — omit it and configure fails on
+  `Could not find asio` before your code is even compiled.
+- **`examples/` and `tests/` are skipped automatically.** Lumina's
+  `LUMINA_IS_TOP_LEVEL` check sees it isn't the top-level project, so you get
+  the library target only — not 52 example binaries and a Catch2 suite.
+- **Includes and dependencies are transitive.** `target_link_libraries(...
+  lumina::lumina)` is the only line you need — `#include "lumina/net/Server.hpp"`
+  resolves, and asio/uWebSockets/nlohmann_json/Threads propagate to your
+  target, because Lumina declares them `PUBLIC`.
+- **`www/` is the one manual step.** The library is compiled code; the client
+  (`www/index.html` — WebSocket wiring, patch application, event delegation)
+  is a runtime file `Server`'s constructor opens. Without the copy step above,
+  construction throws `staticRoot/index.html` not found.
+- **No config file needed.** `ConfigLoader::load()` reads
+  `config/lumina.config.json` only if it exists (or `--config` is passed),
+  otherwise built-in defaults apply: `0.0.0.0:8080`, plain HTTP, `info` logs.
+
+Pin `GIT_TAG` to a release tag (`v0.1.0`) rather than `main` so your build is
+reproducible.
+
+### Method 2 — Build from source (this repo)
+
+For running the examples, the test suite, or hacking on Lumina itself:
+
+```bash
+git clone https://github.com/tanoDxyz/Lumina.git
+cd Lumina/project
+cmake -B cmake-build-debug -DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build cmake-build-debug -j 8
+./cmake-build-debug/project
+```
+
+Note the `cd Lumina/project` — the CMake project root is `project/`, not the
+repository root.
+
+Building the top-level project gives you these targets:
+
+| Target | What it is |
+|---|---|
+| `lumina` | The library itself (`lumina::lumina`) |
+| `project` | Minimal demo: load config, construct a `Server`, run it |
+| `lumina_example_*` | 52 standalone example servers — see [`examples/`](examples/) |
+| `lumina_tests` | Catch2 suite (needs `catch2` installed) |
+
+`./project` has no widgets of its own, so it serves an empty page on
+`http://127.0.0.1:8080`. For the real tour — theme switching, a virtualized
+5,000-row list, per-connection responsive layout, live connection tracking —
+build an example instead:
+
+```bash
+cmake --build cmake-build-debug --target lumina_example_gallery
+./cmake-build-debug/examples/lumina_example_gallery --port=8090
+```
+
+Run the test suite with:
+
+```bash
+cmake --build cmake-build-debug --target lumina_tests
+./cmake-build-debug/tests/lumina_tests    # or: ctest --test-dir cmake-build-debug
+```
+
+**CLion:** put the toolchain flag in Settings → Build, Execution, Deployment →
+CMake → *CMake options*, then reload the CMake project. Works the same for
+either method.
+
 ## Why this exists
 
 Most "reactive" UI in C++ means embedding a browser engine or hand-rolling JSON over a socket. Lumina takes the [Phoenix LiveView](https://hexdocs.pm/phoenix_live_view) / server-rendered approach instead: the C++ side owns all application state and decides what the UI looks like; HTML/CSS is the render target because the browser already has a correct, fast, universally-supported layout engine — there's no reason to reimplement one. What Lumina actually builds is the part that *is* worth building in C++: a typed widget/style API, a reactive core, and a diff/patch pipeline that keeps network and DOM churn proportional to what actually changed, not to page size.
@@ -87,21 +247,10 @@ Component-level reference, one page per area, each with runnable code:
 - [`docs/WIDGETS.md`](docs/WIDGETS.md) — all 48 widgets, grouped by kind, with a usage snippet each
 - [`docs/SERVER.md`](docs/SERVER.md) — `Server`, config, HTTP routes, uploads/downloads, extra pages, connection filtering, introspection
 
-## Getting started
-
-**Prerequisites:** a C++23 compiler, CMake, and [vcpkg](https://vcpkg.io) with `asio`, `unofficial-uwebsockets` (the `ssl` feature is optional but recommended), and `nlohmann-json` installed.
-
-```bash
-cmake -B cmake-build-debug -DCMAKE_TOOLCHAIN_FILE=<path-to-vcpkg>/scripts/buildsystems/vcpkg.cmake
-cmake --build cmake-build-debug -j 8
-./cmake-build-debug/project
-```
-
-`./project` itself is just the framework's own run flow — load config, construct a `Server`, run it — with no widgets of its own, so it serves an empty page on `http://127.0.0.1:8080` by default (see `config/lumina.config.json`). For the widget catalog — theme switching, a virtualized 5,000-row list, per-connection responsive layout, live connection tracking, and a standalone example per widget in both API styles — see [`examples/`](examples/) instead.
-
 ## Quick Start
 
-The eight things you need to write your first Lumina app, and ship it.
+The seven things you need to write your first Lumina app. See
+[Building](#building) for how to compile and run it.
 
 ### 1. Start a server
 
@@ -244,33 +393,9 @@ SSL is opt-in at both build time and config time — a missing cert/key or a
 non-TLS build falls back to plain HTTP instead of crashing. See `main.cpp`
 for the full pattern.
 
-### 8. Use Lumina as a library
-
-Building this repo also produces a `lumina::lumina` CMake target — the same
-library `project`/`examples/` link against. Pull it into another project via
-`FetchContent`:
-
-```cmake
-include(FetchContent)
-FetchContent_Declare(lumina GIT_REPOSITORY https://github.com/tanoDxyz/Lumina.git GIT_TAG v0.1.0)
-FetchContent_MakeAvailable(lumina)
-target_link_libraries(your_app PRIVATE lumina::lumina)
-```
-
-Building `lumina::lumina` alone (not the top-level project) skips `examples/`
-and `tests/` — see the `LUMINA_IS_TOP_LEVEL` check in `CMakeLists.txt`. Your
-own project still needs `asio`, `unofficial-uwebsockets`, and
-`nlohmann-json` resolvable (e.g. via the same vcpkg toolchain file) —
-`FetchContent` doesn't vendor those.
-
 ## Testing
 
-```bash
-cmake --build cmake-build-debug --target lumina_tests
-./cmake-build-debug/tests/lumina_tests    # or: ctest --test-dir cmake-build-debug
-```
-
-A [Catch2](https://github.com/catchorg/Catch2) suite covering the diff engine's keyed-matching and independent-patching guarantees, `State<T>`'s change-notification semantics, CSS generation for every `Style` field, and smoke tests across representative widgets — built as its own target, independent of `main.cpp` and the network layer entirely.
+A [Catch2](https://github.com/catchorg/Catch2) suite covering the diff engine's keyed-matching and independent-patching guarantees, `State<T>`'s change-notification semantics, CSS generation for every `Style` field, and smoke tests across representative widgets — built as its own target, independent of `main.cpp` and the network layer entirely. See [Building from source](#method-2--build-from-source-this-repo) to run it.
 
 ## Project layout
 

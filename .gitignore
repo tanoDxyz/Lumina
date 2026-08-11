@@ -5,7 +5,6 @@ out/
 
 # IDE
 .idea/
-.vscode/
 *.iml
 
 # OS cruft
@@ -21,3 +20,9 @@ uploads/
 # Local dev TLS cert/key -- see README.md's SSL section for how to generate
 # your own; never commit a private key, even a self-signed localhost one.
 certs/*.pem
+branch_structure.json
+temp_auto_push.bat
+temp_interactive_push.bat
+.gitignore
+config.bat
+node_modules

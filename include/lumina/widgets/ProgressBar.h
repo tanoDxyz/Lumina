@@ -13,20 +13,18 @@
 namespace lumina::widgets {
     // A determinate linear progress bar: a rounded track with a filled
     // portion sized by `value`. Purely a display widget -- like Badge/
-    // Spinner, it reports no events of its own; the server drives `value`
-    // via whatever State<T> the application wires it to and calls build()
-    // again, same as everything else.
+    // Spinner, it reports no events; the server drives `value` via a
+    // State<T> and calls build() again.
     //
-    // `style().textColor`, if set, becomes the fill's color (same
-    // accent-via-textColor convention Spinner uses); `style().background`,
-    // if set, becomes the track's color. Both fall back to sensible
-    // defaults (currentColor fill, a faint neutral track) if unset.
+    // `style().textColor`, if set, becomes the fill color (same
+    // accent-via-textColor convention as Spinner); `style().background`
+    // becomes the track color. Both fall back to sensible defaults
+    // (currentColor fill, faint neutral track) if unset.
     class ProgressBar {
         public:
             // `value` is expected in [0, 1] -- an out-of-range value is a
-            // caller mistake (same trust level as Table's unvalidated cell
-            // counts), but the rendered fill width is still clamped to
-            // [0%, 100%] so a stray value can't visually overflow the
+            // caller mistake, but the rendered fill width is still
+            // clamped to [0%, 100%] so it can't visually overflow the
             // track.
             explicit ProgressBar(std::string id, double value = 0.0, float heightPx = 8.0f);
 

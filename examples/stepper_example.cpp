@@ -1,13 +1,10 @@
 // Stepper: a 4-step checkout wizard -- Back/Next buttons advance
-// linearly, and clicking a Done step's circle jumps straight back to it
-// (see Stepper.h's own doc comment for why only Done steps are
-// clickable). One State<std::string> holds the current step id; step
-// state (Done/Current/Upcoming) is derived, not stored. Same shape as
-// button_example.cpp's own top comment describes for every widget-gallery
-// example: runStepperDsl() and runStepperExplicit() build and serve the
-// identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
-// support/ExampleCli.h.
+// linearly, and clicking a Done step's circle jumps straight back to it.
+// One State<std::string> holds the current step id; step state
+// (Done/Current/Upcoming) is derived, not stored. Like every widget
+// example: runStepperDsl()/runStepperExplicit() build and serve the same
+// app two ways, picked by main() via `--style=dsl|explicit` (default:
+// dsl) through support/ExampleCli.h.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"

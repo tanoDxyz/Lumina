@@ -155,3 +155,101 @@ TEST_CASE("Builder: an empty body registers zero children, not an error", "[buil
     auto node = row.build();
     CHECK(node.getChildren().empty());
 }
+
+// --- SuppressAutoRegister ---------------------------------------------------
+namespace {
+    // Mirrors the exact hazard shape this guard exists to fix: a helper
+    // function that builds a subtree the traditional way -- a named
+    // local, explicit addChild(), an explicit `return ....build();` --
+    // rather than as a bare-temporary DSL statement. Called from inside
+    // some *other*, unrelated active BuilderScope, `inner`'s own
+    // destructor would otherwise auto-register a second, spurious copy
+    // of itself directly into that outer scope, on top of whatever this
+    // function's own caller does with its return value.
+    lumina::core::VNode buildSubtreeWithoutGuard() {
+        Column inner("inner");
+        inner.addChild(Label("leaf", "hi").build());
+        return inner.build();
+    }
+
+    lumina::core::VNode buildSubtreeWithGuard() {
+        lumina::core::SuppressAutoRegister noAuto;
+        Column inner("inner");
+        inner.addChild(Label("leaf", "hi").build());
+        return inner.build();
+    }
+} // namespace
+
+TEST_CASE("Builder: without a guard, a helper's own named local (and even a bare temporary it "
+          "explicitly .build()s) double-register into an unrelated active outer scope -- the "
+          "hazard SuppressAutoRegister exists to fix",
+          "[builder]") {
+    Row outer(RowProps{.id = "outer"}, [] {
+        lumina::core::registerWithCurrentParent(buildSubtreeWithoutGuard());
+    });
+    auto node = outer.build();
+    // Three children, not the intended one: the explicit
+    // registerWithCurrentParent() call above (the correctly-nested
+    // "inner" containing "leaf"), *plus* two independent leaks -- "inner"
+    // itself (a named local, its own destructor firing while "outer" is
+    // still the active parent) and "leaf" a second time (a bare
+    // temporary explicitly .build()'d inline, same hazard, independent
+    // source -- see this test's own name).
+    CHECK(node.getChildren().size() == 3);
+}
+
+TEST_CASE("Builder: SuppressAutoRegister makes the same helper safe to call from inside an "
+          "active outer scope",
+          "[builder]") {
+    Row outer(RowProps{.id = "outer"}, [] {
+        lumina::core::registerWithCurrentParent(buildSubtreeWithGuard());
+    });
+    auto node = outer.build();
+    REQUIRE(node.getChildren().size() == 1);
+    CHECK(node.getChildren()[0].getId() == "inner");
+    REQUIRE(node.getChildren()[0].getChildren().size() == 1);
+    CHECK(node.getChildren()[0].getChildren()[0].getId() == "leaf");
+}
+
+TEST_CASE("Builder: SuppressAutoRegister is a no-op-preserving guard when nothing was active "
+          "to begin with",
+          "[builder]") {
+    CHECK_FALSE(lumina::core::hasActiveBuilderParent());
+    auto node = buildSubtreeWithGuard();
+    CHECK(node.getId() == "inner");
+    CHECK_FALSE(lumina::core::hasActiveBuilderParent());
+}
+
+TEST_CASE("Builder: hasActiveBuilderParent() reports false while a SuppressAutoRegister guard "
+          "is active, even with a real parent further down the stack",
+          "[builder]") {
+    Row outer(RowProps{.id = "outer"}, [] {
+        CHECK(lumina::core::hasActiveBuilderParent());
+        {
+            lumina::core::SuppressAutoRegister noAuto;
+            CHECK_FALSE(lumina::core::hasActiveBuilderParent());
+        }
+        CHECK(lumina::core::hasActiveBuilderParent());
+    });
+    outer.build();
+}
+
+TEST_CASE("Builder: nested SuppressAutoRegister guards restore the outer suppressed state "
+          "correctly, not the real parent underneath both",
+          "[builder]") {
+    Row outer(RowProps{.id = "outer"}, [] {
+        lumina::core::SuppressAutoRegister first;
+        {
+            lumina::core::SuppressAutoRegister second;
+            CHECK_FALSE(lumina::core::hasActiveBuilderParent());
+        }
+        // Still suppressed -- `first` is still active, even though
+        // "outer"'s own real BuilderScope is technically further down.
+        CHECK_FALSE(lumina::core::hasActiveBuilderParent());
+        // A registration attempt here must still be swallowed, not
+        // reach "outer".
+        lumina::core::registerWithCurrentParent(Label("stray", "should not attach").build());
+    });
+    auto node = outer.build();
+    CHECK(node.getChildren().empty());
+}

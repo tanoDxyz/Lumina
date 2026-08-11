@@ -11,33 +11,28 @@
 #include <vector>
 
 namespace lumina::core {
-    // Escapes the five HTML-significant characters (& < > " ') in `text` so
-    // it's safe to interpolate into an HTML attribute or text node. Every
-    // widget that embeds caller-supplied text (a button's label, a picker's
-    // option text, ...) into its rendered output is expected to route it
-    // through this first -- rendered HTML here comes from plain std::string
-    // concatenation, not a templating engine that escapes by default, so
-    // skipping this on user-controlled text is an XSS opening.
+    // Escapes the five HTML-significant characters (& < > " ') in `text`
+    // so it's safe to interpolate into an HTML attribute or text node.
+    // Every widget embedding caller-supplied text should route it
+    // through this first -- output here is plain string concatenation,
+    // not an auto-escaping template engine, so skipping this on
+    // user-controlled text is an XSS opening.
     std::string escapeHtml(std::string_view text);
 
-    // A single node in the server-side render tree. Each node carries a
-    // stable id (doubles as the HTML element's id attribute, and is the
-    // target a future diff/patch engine addresses), the already-rendered
-    // HTML for itself (`output`, typically including its children's
-    // markup), and its child nodes for traversal.
+    // A single node in the server-side render tree. Carries a stable id
+    // (doubles as the HTML element's id, and is what the diff/patch
+    // engine addresses), its already-rendered HTML (`output`, typically
+    // including children's markup), and its child nodes.
     //
-    // Widgets (Button, Picker, ...) and layouts (Row, Column, ...) each know
-    // how to build one of these from their own current state via their own
-    // `build()` method -- VNode itself is a plain, widget-agnostic data
-    // holder, not a widget.
+    // Widgets (Button, Picker, ...) and layouts (Row, Column, ...) each
+    // build one of these from their own state via their own `build()`.
+    // VNode itself is a plain, widget-agnostic data holder.
     class VNode {
         public:
             VNode() = default;
 
-            // id: stable identifier for this node. output: the fully
-            // rendered HTML for this node (defaults to empty for a node
-            // whose output will be filled in after construction via
-            // setOutput()).
+            // id: stable identifier. output: fully rendered HTML
+            // (defaults to empty, filled in later via setOutput()).
             explicit VNode(std::string id, std::string output = {});
 
             const std::string& getId() const { return id; }
@@ -46,69 +41,52 @@ namespace lumina::core {
 
             void setOutput(std::string newOutput);
 
-            // Records `child` as one of this node's children. Does not
-            // touch `output` -- callers that build their own HTML string
-            // (see Row/Column::build) are expected to fold each child's
-            // output into it themselves; addChild only maintains the tree
-            // structure for traversal.
+            // Records `child` as one of this node's children. Doesn't
+            // touch `output` -- callers (see Row/Column::build) fold
+            // each child's output into their own HTML themselves;
+            // addChild only maintains tree structure for traversal.
             void addChild(VNode child);
 
             // A widget's own `style="..."` string, tracked *separately*
-            // from `output`. This exists purely so lumina::core::diffTrees
-            // can tell "this node's own style changed" apart from "one of
-            // its children changed" -- two facts `output` alone conflates
-            // once a node has children, since output already includes
-            // every child's rendered content. Without this, a container
-            // whose own style depends on something that changes at
-            // runtime (a Theme switch, say) would never get patched at
-            // all: diffNode only ever recurses into a container's
-            // children, it never emits a patch for the container itself.
-            // Set by Row/Column/Card/Table for their own wrapper CSS, and
-            // by TextInput/TextArea/NumberInput/Slider alongside
-            // getOwnValue() below.
+            // from `output` so diffTrees can tell "this node's own style
+            // changed" apart from "a child changed" -- output alone
+            // conflates the two once a node has children. Without this,
+            // a container whose style depends on runtime state (a Theme
+            // switch) would never get patched, since diffNode only
+            // recurses into children otherwise. Set by Row/Column/
+            // Card/Table, and by TextInput/TextArea/NumberInput/Slider
+            // alongside getOwnValue() below.
             const std::string& getOwnStyle() const { return ownStyle; }
             void setOwnStyle(std::string style);
 
             // A form-control leaf's own current value (TextInput's text,
-            // Slider's number, ...), tracked separately from `output` for
-            // the same reason as ownStyle, but solving a different
-            // problem: without it, any re-render that changes this
-            // widget's `output` for *any* reason (even an unrelated style
-            // change from a Theme switch) replaces the whole element via
-            // outerHTML, which destroys and recreates the DOM node --
-            // silently stealing keyboard focus and any uncommitted
-            // in-progress edit out from under whoever's typing in it. When
-            // set (has_value()), diffNode patches style/value independently
-            // via setAttribute/`.value =` instead of ever replacing this
-            // node outright -- see Diff.cpp. Unset (the default) for every
-            // widget that isn't a form control; those keep the original
-            // outerHTML-replacement behavior unchanged.
+            // Slider's number, ...), tracked separately from `output`.
+            // Without this, any re-render that changes `output` for any
+            // reason would replace the whole element via outerHTML,
+            // destroying the DOM node and stealing focus/in-progress
+            // edits. When set (has_value()), diffNode patches style/value
+            // independently instead of replacing the node -- see
+            // Diff.cpp. Unset (default) for non-form-control widgets.
             //
             // @warning Widgets that opt into this are trusted to have
-            // nothing else about their own markup change after
-            // construction (id, placeholder, min/max/step, ...) -- only
-            // style and value are tracked as independently patchable axes.
-            // Don't set this on a widget whose non-style, non-value
-            // attributes can legitimately change between renders.
+            // nothing else about their markup change after construction
+            // (id, placeholder, min/max/step, ...) -- only style and
+            // value are independently patchable. Don't set this on a
+            // widget whose other attributes can legitimately change
+            // between renders.
             const std::optional<std::string>& getOwnValue() const { return ownValue; }
             void setOwnValue(std::string value);
 
             // A widget's custom (non-style, non-value) HTML attributes --
             // see lumina::style::Attributes::getEntries() -- tracked
-            // separately from `output` for exactly the reason ownStyle is:
-            // without it, a container (whose diffNode branch only ever
-            // recurses into children plus checks ownStyle) or a value-
-            // bearing leaf like TextInput (whose branch returns
-            // unconditionally after checking style/value, never falling
-            // through to a generic output comparison at all) would have
-            // no way for lumina::core::diffTrees to ever notice a custom
-            // attribute changed on its own -- the change would be present
-            // in `output` but silently never patched. Every widget that
-            // exposes .attributes() and is either a container or a
-            // value-bearing leaf is expected to call this; plain leaves
-            // don't need to (see setOutput()'s doc comment -- their
-            // output-equality check already catches an attribute change
-            // for free via a full SetOutputOp).
+            // separately from `output` for the same reason as ownStyle:
+            // without it, a container or value-bearing leaf like
+            // TextInput would have no way for diffTrees to notice a
+            // custom attribute changed, since neither branch falls
+            // through to a generic output comparison. Widgets that
+            // expose .attributes() and are containers or value-bearing
+            // leaves should call this; plain leaves don't need to (their
+            // output-equality check catches attribute changes for free).
             const std::vector<std::pair<std::string, std::string>>& getOwnAttributes() const {
                 return ownAttributes;
             }

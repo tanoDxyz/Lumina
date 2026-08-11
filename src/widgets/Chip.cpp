@@ -24,10 +24,9 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Chip::build() const {
-        // Only the outer shell fits buildLeafElement()'s shape -- the
+        // Only the outer shell fits buildLeafElement()'s shape, so the
         // conditional remove-button is assembled into `innerHtml` first,
-        // same as any other already-escaped inner content the helper
-        // never looks inside of (see its own doc comment).
+        // as already-escaped content the helper doesn't look inside.
         std::string innerHtml = lumina::core::escapeHtml(text);
         if (removable) {
             const std::string targetId = removeTargetId.empty() ? id : removeTargetId;

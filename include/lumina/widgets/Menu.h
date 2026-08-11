@@ -15,17 +15,15 @@
 namespace lumina::widgets {
     // A click-triggered dropdown of actions. Server-driven, same
     // philosophy as Expansion/Dialog: `open` is state the application
-    // owns (a State<bool> or similar), and the item list is only ever
-    // present in the tree -- not hidden-but-retained via CSS -- while
-    // open, exactly like Expansion's body.
+    // owns, and the item list is only present in the tree -- not
+    // hidden-but-retained via CSS -- while open.
     //
     // Both the trigger and every item report a "click" on this Menu's own
     // id (via data-lumina-target), same shared-target-plus-value pattern
-    // Tabs/RadioGroup/Chip already use -- but distinguished by whether a
-    // value came along: the trigger reports no value (there's only one
-    // thing a trigger click can mean: toggle open), an item reports its
-    // own itemId as the value. One handler, registered once regardless of
-    // how many items exist, covers both:
+    // Tabs/RadioGroup/Chip use, distinguished by whether a value came
+    // along: the trigger reports no value (toggle open), an item reports
+    // its own itemId as the value. One handler, registered once, covers
+    // both:
     //
     //   server.events().on(menu.id(), "click", [&](const std::string& value) {
     //       if (value.empty()) { /* toggle open */ }

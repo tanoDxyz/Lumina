@@ -1,16 +1,13 @@
 // Tree: a small file-tree browser -- expand/collapse folders, select a
 // file, check off a few files -- over one State<std::set<std::string>>
 // each for expanded/checked ids plus one State<std::string> for the
-// selected id. Same shape as button_example.cpp's own top comment
-// describes for every widget-gallery example: runTreeDsl() and
-// runTreeExplicit() build and serve the identical app two different
-// ways, and main() picks between them via `--style=dsl|explicit`
-// (default: dsl) using the shared dispatcher in support/ExampleCli.h.
+// selected id. Like every widget example: runTreeDsl()/runTreeExplicit()
+// build and serve the same app two ways, picked by main() via
+// `--style=dsl|explicit` (default: dsl) through support/ExampleCli.h.
 //
 // A node's `expanded`/`checked` fields are recomputed from the current
-// State every render (see Tree.h's own top comment for why that's the
-// caller's job, not this widget's) -- buildFileTree() below is that
-// recomputation, called fresh each time buildUi() runs.
+// State every render -- that's the caller's job, not Tree's;
+// buildFileTree() below is that recomputation.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"

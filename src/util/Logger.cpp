@@ -21,9 +21,8 @@ namespace {
 
 constexpr std::array<const char*, 5> kLevelNames{"TRACE", "DEBUG", "INFO ", "WARN ", "ERROR"};
 
-// Hand-rolled instead of std::format's chrono specifiers, whose library
-// support is still inconsistent across toolchains -- not worth gating
-// basic logging on.
+// Hand-rolled instead of std::format's chrono specifiers -- toolchain
+// support for those is still inconsistent.
 std::string timestamp() {
     using namespace std::chrono;
     const auto now = system_clock::now();

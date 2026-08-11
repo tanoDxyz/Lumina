@@ -28,10 +28,8 @@ namespace lumina::layouts {
     }
 
     lumina::core::VNode Row::build() const {
-        // display/flex-direction are structural -- what makes this a Row
-        // at all -- so they're always present, ahead of whatever the
-        // caller configured via style() (gap, alignment, background,
-        // padding, ...).
+        // display/flex-direction are structural -- always present, ahead
+        // of whatever the caller set via style().
         const std::string css = "display:flex;flex-direction:" +
                                  std::string(reverse ? "row-reverse;" : "row;") +
                                  lumina::style::toCss(visualStyle);
@@ -43,10 +41,8 @@ namespace lumina::layouts {
         html += "</div>";
 
         lumina::core::VNode node(id, std::move(html));
-        // Raw (un-HTML-escaped) CSS -- unlike `html` above, this is meant
-        // for a JSON string field applied via setAttribute(), not embedded
-        // in an HTML attribute, so it doesn't go through escapeHtml. See
-        // VNode::getOwnStyle()'s doc comment for why this exists.
+        // Raw (un-escaped) CSS, for a JSON field via setAttribute() rather
+        // than an HTML attribute -- see VNode::getOwnStyle().
         node.setOwnStyle(css);
         node.setOwnAttributes(customAttributes.getEntries());
         for (const auto& child : children) {

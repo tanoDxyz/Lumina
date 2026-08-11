@@ -14,20 +14,14 @@
 
 namespace lumina::widgets {
     // A clickable path trail -- every segment but the last is a link
-    // (reporting its id back via one shared target, the same
-    // "<button value=segmentId>" mechanism Tabs/RadioGroup use); the
-    // last segment renders as plain, non-interactive text, since it's
-    // where the reader already is -- there's nothing to navigate *to* by
-    // clicking the page you're currently on.
+    // (reporting its id via one shared target, like Tabs/RadioGroup); the
+    // last segment is plain, non-interactive text, since it's where the
+    // reader already is.
     //
-    // Past `maxVisible` segments, the middle collapses into a single
-    // "…" marker: the first segment plus the last (maxVisible - 1) stay
-    // visible, which is what keeps the segment closest to "where you
-    // are" (the tail) intact while still showing the trail's root. The
-    // collapsed segments themselves aren't clickable (there's no single
-    // id a click on "…" could report) -- same "shows less, not wrong"
-    // tradeoff Chart's own label-thinning takes when there's more data
-    // than room to show it.
+    // Past `maxVisible` segments, the middle collapses into a single "…"
+    // marker: the first segment plus the last (maxVisible - 1) stay
+    // visible, keeping the trail's root and its tail. Collapsed segments
+    // aren't clickable -- there's no single id a click on "…" could report.
     class Breadcrumb {
         public:
             struct Segment {
@@ -35,13 +29,12 @@ namespace lumina::widgets {
                 std::string label;
             };
 
-            // `maxVisible` is clamped to at least 2 -- collapsing down to
-            // "first segment + ellipsis + tail" needs at least a first
-            // and one tail segment to mean anything.
+            // `maxVisible` is clamped to at least 2 -- "first + ellipsis +
+            // tail" needs at least a first and one tail segment.
             explicit Breadcrumb(std::string id, int maxVisible = 4);
 
-            // See Chart::~Chart()'s doc comment -- same builder-DSL
-            // auto-attach mechanism.
+            // Auto-attaches to the enclosing builder scope, same as
+            // Chart::~Chart().
             ~Breadcrumb();
 
             // Appends one segment to the end of the trail.
@@ -50,14 +43,12 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Registers `handler` for `eventName` on this breadcrumb's
-            // own id -- see Button::on()'s doc comment for the full
-            // explanation.
+            // own id -- see Button::on().
             Breadcrumb& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

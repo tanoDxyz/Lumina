@@ -11,41 +11,27 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A native file picker plus a client-driven upload progress bar --
-    // the first (and, at time of writing, only) widget in this catalog
-    // built on the raw-body HTTP upload primitive (see
-    // `Server::onUpload()`'s and `www/index.html`'s own doc comments on
-    // `data-lumina-upload`) rather than the WebSocket patch pipeline
-    // every other widget reports through.
+    // A file picker with a client-driven upload progress bar. Unlike
+    // other widgets, it's built on the raw-body HTTP upload primitive
+    // (see `Server::onUpload()`) rather than the WebSocket patch pipeline.
     //
-    // Purely a display widget -- like Badge/Spinner/ProgressBar, it
-    // reports no events of its own via EventRouter/.on(). Selecting a
-    // file immediately POSTs its raw bytes to `POST /upload/:id`
-    // client-side (see www/index.html's own handleFileUploadChange);
-    // there is no server round trip to *start* an upload the way a
-    // click or a drag needs one. What this class's own constructor/
-    // setStatusText() take is the *result* of an upload -- caller-owned,
-    // same "caller tracks exactly what it needs" stance every other
-    // widget's own state takes -- wired via `Server::onUpload(id,
-    // handler)`, not any method on this class, since receiving the
-    // actual file bytes needs Server-level HTTP machinery a widget has
-    // no access to (the same "wired the older way, directly against
-    // Server" precedent ListView's own scroll reporting and Chip's
-    // shared remove-target already established for wiring that can't
-    // live at a widget's own construction site).
+    // Purely a display widget -- it reports no events. Selecting a file
+    // POSTs its bytes directly to `POST /upload/:id` client-side (see
+    // www/index.html's handleFileUploadChange); there's no server round
+    // trip to start an upload. The constructor and setStatusText() take
+    // the *result* of an upload, wired via `Server::onUpload(id,
+    // handler)`, since receiving the file bytes needs Server-level HTTP
+    // machinery a widget doesn't have.
     //
-    // The progress fill (`id + "-progress-fill"`) is the one element in
-    // this entire catalog a re-render never touches: build() always
-    // emits it at width:0%, and the browser mutates its `style.width`
-    // directly while a real upload is in flight, entirely outside the
-    // diff/patch pipeline -- see www/index.html's own doc comment on
-    // why that's a deliberate, narrow exception rather than a gap.
+    // The progress fill (`id + "-progress-fill"`) is never touched by a
+    // re-render: build() always emits it at width:0%, and the browser
+    // mutates its `style.width` directly during an upload, outside the
+    // diff/patch pipeline.
     class FileUpload {
         public:
             explicit FileUpload(std::string id, std::string statusText = "No file selected");
 
-            // See Chart::~Chart()'s doc comment -- same builder-DSL
-            // auto-attach mechanism.
+            // Same builder-DSL auto-attach mechanism as Chart::~Chart().
             ~FileUpload();
 
             FileUpload& setStatusText(std::string text) { statusText = std::move(text); return *this; }

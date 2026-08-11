@@ -19,10 +19,9 @@ namespace lumina::widgets {
     lumina::core::VNode TimePicker::build() const {
         std::string html = "<input type=\"time\" id=\"" + id + "\" class=\"lumina-input\" data-lumina-event=\"change\" value=\"" +
                             lumina::core::escapeHtml(value) + "\"";
-        // See DatePicker.cpp's own doc comment for why this is here --
-        // same fix, same cause (the clock icon is native chrome painted
-        // per the inherited color-scheme, which an app-level theme switch
-        // can leave disagreeing with this field's real background).
+        // Same fix as DatePicker.cpp: the clock icon is native chrome
+        // painted per the inherited color-scheme, which a theme switch
+        // can leave disagreeing with this field's actual background.
         std::string css = lumina::style::toCss(visualStyle);
         css += lumina::style::colorSchemeFor(visualStyle.background);
         if (!css.empty()) {

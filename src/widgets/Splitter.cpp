@@ -22,8 +22,8 @@ namespace lumina::widgets {
 
     double Splitter::ratioForPosition(double positionAlongAxis, float containerSizePx, double minRatio,
                                        double maxRatio) {
-        // Floored the same way Chart.cpp's own maxValueOf() avoids a
-        // divide-by-zero for a degenerate (zero-size) container.
+        // Guards against a degenerate (zero-size) container, same as
+        // Chart.cpp's maxValueOf().
         if (containerSizePx <= 0.0f) {
             return std::clamp((minRatio + maxRatio) / 2.0, minRatio, maxRatio);
         }
@@ -36,24 +36,16 @@ namespace lumina::widgets {
         const float splitAxisSize = horizontal ? widthPx : heightPx;
         const float splitPointPx = static_cast<float>(clampedRatio) * splitAxisSize;
 
-        // Each pane gets its own stable-id wrapper (not the raw pane
-        // content added directly) -- same "wrap a child VNode in a keyed
-        // container" shape Expansion's own body wrapper takes, so the
-        // diff engine has a stable key for *this pane's own slot*
-        // independent of whatever content currently lives inside it.
+        // Each pane gets its own stable-id wrapper, not raw pane content
+        // added directly -- gives the diff engine a stable key for this
+        // pane's slot independent of its content.
         //
-        // Each wrapper calls setOwnStyle() -- required because it also
-        // has a child (see addChild() below): per Diff.cpp's own leaf/
-        // container split, only a *leaf* (no children) gets its changed
-        // inline style picked up automatically via a wholesale
-        // SetOutputOp; a *container* only patches the specific things it
-        // explicitly opts into via setOwnStyle()/setOwnAttributes(),
-        // otherwise its own style is simply never revisited on a later
-        // render. Skipping this was a real bug this shipped with once
-        // already: the ratio updated correctly (visible via whatever
-        // Label an app shows alongside this widget), but neither pane
-        // actually resized, because nothing ever told the diff engine
-        // this wrapper's own `width` had changed.
+        // Each wrapper calls setOwnStyle() because it has a child: a
+        // container (unlike a leaf) only patches style/attributes it
+        // explicitly opts into via setOwnStyle()/setOwnAttributes().
+        // Skipping this shipped as a real bug once -- the ratio updated
+        // but neither pane actually resized, since the diff engine was
+        // never told the wrapper's width had changed.
         const std::string firstId = id + "-first";
         const std::string firstCss =
             horizontal ? std::format("width:{}px;height:100%;overflow:auto;box-sizing:border-box;", splitPointPx)
@@ -76,21 +68,14 @@ namespace lumina::widgets {
         secondWrapper.setOwnStyle(secondCss);
         secondWrapper.addChild(secondPane);
 
-        // Handle: a narrow strip, its own separate element (not the
-        // whole splitter draggable -- see this class's own top comment
-        // for why), centered on the current split point, reporting drag
-        // events against *this splitter's own id* via data-lumina-target
-        // rather than its own `-handle` id -- same shared-target pattern
-        // Tree's own chevron/RadioGroup's own options already use.
+        // Handle: a narrow strip, centered on the split point, reporting
+        // drag events against the splitter's own id via
+        // data-lumina-target (shared-target pattern, like Tree's chevron).
         //
-        // data-lumina-drag-relative-to points at this splitter's own
-        // *outer* id, not the handle's own -- see this class's own top
-        // comment and ratioForPosition()'s own doc comment for why: the
-        // handle's own position shifts every render, the outer
-        // container's never does. A leaf (no addChild() call) -- its own
-        // changed position is picked up automatically via the leaf
-        // SetOutputOp path, no setOwnStyle() needed here the way the
-        // pane wrappers above do.
+        // data-lumina-drag-relative-to points at the splitter's outer id,
+        // not the handle's -- the handle's position shifts every render,
+        // the container's doesn't. A leaf (no addChild()), so its changed
+        // position is picked up automatically; no setOwnStyle() needed.
         const std::string handleId = id + "-handle";
         const float handlePos = splitPointPx - kHandleSizePx / 2.0f;
         const std::string handleCss =
@@ -116,12 +101,9 @@ namespace lumina::widgets {
                             lumina::core::escapeHtml(css) + "\"" + customAttributes.toHtml() + ">" +
                             firstWrapper.getOutput() + handle.getOutput() + secondWrapper.getOutput() + "</div>";
 
-        // The outer node is a container too (three children below) --
-        // same setOwnStyle()/setOwnAttributes() opt-in as the pane
-        // wrappers above, in case a caller's own style()/attributes()
-        // ever change across renders (unusual for this widget's own
-        // width/height, which are fixed at construction, but visualStyle
-        // is caller-mutable like any other widget's).
+        // The outer node is a container too (three children) -- same
+        // setOwnStyle()/setOwnAttributes() opt-in, in case style()/
+        // attributes() change across renders.
         lumina::core::VNode node(id, std::move(html));
         node.setOwnStyle(css);
         node.setOwnAttributes(customAttributes.getEntries());

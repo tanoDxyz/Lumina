@@ -11,9 +11,8 @@
 #include <string_view>
 
 namespace lumina::style {
-    // 8-bit-per-channel color with a separate float alpha, rather than
-    // packing alpha into the same 0-255 range -- keeps opacity math plain
-    // float multiplication instead of integer rescaling.
+    // 8-bit-per-channel color with a separate float alpha -- keeps opacity
+    // math plain float multiplication instead of integer rescaling.
     struct Color {
         std::uint8_t r = 0;
         std::uint8_t g = 0;
@@ -27,17 +26,12 @@ namespace lumina::style {
             return Color{r, g, b, a};
         }
 
-        // Parses a CSS-style hex color: "#RRGGBB" or the 3-digit
-        // shorthand "#RGB" (each digit doubled -- "#f0a" means
-        // "#ff00aa"), with or without the leading '#'. Alpha is always
-        // 1.0 -- pair with withAlpha() for translucency, the same
-        // separation CSS itself only closed with the later (and less
-        // universally supported) #RRGGBBAA form, which this deliberately
-        // doesn't parse. Malformed input (wrong length, non-hex digits)
-        // returns black rather than throwing -- a color literal is
-        // developer-authored, trusted input, the same trust level as
-        // every other Style literal in this codebase, not something
-        // worth validating at runtime.
+        // Parses a CSS hex color: "#RRGGBB" or shorthand "#RGB" (each
+        // digit doubled -- "#f0a" -> "#ff00aa"), with or without the
+        // leading '#'. Alpha is always 1.0 -- pair with withAlpha() for
+        // translucency; #RRGGBBAA isn't parsed. Malformed input returns
+        // black rather than throwing -- a color literal is trusted,
+        // developer-authored input, not worth validating at runtime.
         static Color hex(std::string_view value) {
             if (!value.empty() && value.front() == '#') {
                 value.remove_prefix(1);
@@ -62,21 +56,16 @@ namespace lumina::style {
 
         bool operator==(const Color&) const = default;
 
-        // A copy with a different alpha, same RGB -- the common case of
-        // wanting a translucent variant of an existing color (an overlay,
-        // a dimmed/disabled look) without re-deriving its RGB from
-        // scratch.
+        // A copy with a different alpha, same RGB -- for a translucent
+        // variant (overlay, dimmed/disabled look) without re-deriving RGB.
         Color withAlpha(float newAlpha) const {
             return Color{r, g, b, newAlpha};
         }
 
-        // A copy blended toward white/black by `amount` (clamped to
-        // [0,1]; 0 returns this color unchanged, 1 returns pure white/
-        // black). Plain linear interpolation in RGB space, not a
-        // perceptual blend (no HSL/Lab conversion) -- good enough for
-        // deriving hover/pressed/muted variants of a theme color without
-        // pulling in real color-science machinery, which nothing here
-        // needs. Alpha is preserved.
+        // A copy blended toward white/black by `amount` (clamped [0,1]; 0
+        // = unchanged, 1 = pure white/black). Plain linear RGB
+        // interpolation, not a perceptual blend -- good enough for
+        // hover/pressed/muted variants. Alpha is preserved.
         Color lighten(float amount) const {
             const float t = std::clamp(amount, 0.0f, 1.0f);
             return Color{
@@ -94,12 +83,9 @@ namespace lumina::style {
                 a};
         }
 
-        // "rgba(r,g,b,a)" -- the one color syntax that's valid everywhere
-        // CSS wants a color, whether or not alpha is 1. std::format (not
-        // std::to_string, which fixes 6 decimal places on a float) gives
-        // the shortest round-trippable representation, so a=1.0f prints as
-        // "1", not "1.000000" -- matters here purely for readability of the
-        // generated markup, not correctness.
+        // "rgba(r,g,b,a)" -- valid everywhere CSS wants a color. std::format
+        // (unlike std::to_string) prints a=1.0f as "1", not "1.000000" --
+        // just for readable markup, not correctness.
         std::string toCss() const {
             return std::format("rgba({},{},{},{})", r, g, b, a);
         }

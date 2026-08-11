@@ -9,5 +9,6 @@
   },
   "tickIntervalMs": 1000,
   "logLevel": "info",
-  "staticRoot": "www"
+  "staticRoot": "www",
+  "allowedRemoteAddresses": ["127.0.0.1", "::1"]
 }

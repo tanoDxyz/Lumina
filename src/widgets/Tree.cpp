@@ -11,23 +11,18 @@
 
 namespace lumina::widgets {
     namespace {
-        // Indent per depth level -- a leaf at depth 0 and an expanded
-        // grandchild at depth 2 both need their labels to visually align
-        // under their respective parents; a flat run of sibling <div>
-        // rows with escalating padding-left achieves that without any
-        // real DOM nesting (see renderNode()'s own comment on why).
+        // Indent per depth level. A flat run of sibling <div> rows with
+        // escalating padding-left aligns labels under their parents
+        // without real DOM nesting.
         constexpr float kIndentPx = 18.0f;
 
-        // Renders one node as a single flat row, then -- if it has
-        // children and is expanded -- recurses into them as further
-        // sibling rows at depth+1. Deliberately NOT nested <div>s per
-        // level: visual hierarchy comes entirely from padding-left, so
-        // there's no reason to also nest the DOM/VNode tree to match --
-        // that would only add wrapper elements the diff engine has to
-        // walk through for zero visual benefit. Each row is its own
-        // keyed child of the tree's root VNode (appended to `treeNode`),
-        // so expanding a deep node costs exactly one AddChildOp per
-        // newly-visible row, not a whole-tree replace.
+        // Renders one node as a flat row, then recurses into children (if
+        // expanded) as further sibling rows at depth+1. Deliberately not
+        // nested <div>s -- hierarchy comes from padding-left alone, so
+        // nesting the DOM would just add wrapper elements for no visual
+        // gain. Each row is a keyed child of the tree's root VNode, so
+        // expanding a node costs one AddChildOp per newly-visible row,
+        // not a whole-tree replace.
         void renderNode(const std::string& treeId, const Tree::Node& node, int depth,
                          std::string& html, lumina::core::VNode& treeNode) {
             const std::string rowId = treeId + "-row-" + node.id;
@@ -40,9 +35,7 @@ namespace lumina::widgets {
                 rowId, indent + 6.0f);
 
             // Chevron: only nodes with children get one; a leaf gets an
-            // equal-width blank space instead, so every label at a given
-            // depth still lines up regardless of which siblings happen
-            // to be expandable.
+            // equal-width blank space so labels still line up.
             if (hasChildren) {
                 rowHtml += std::format(
                     "<button type=\"button\" value=\"{}\" data-lumina-event=\"click\" data-lumina-target=\"{}\" "
@@ -64,9 +57,8 @@ namespace lumina::widgets {
                     lumina::core::escapeHtml(node.id), treeId, *node.checked ? "&#10003;" : "");
             }
 
-            // Label: its own click target, independent of the chevron's
-            // -- selecting a node is a different action from expanding
-            // it (see Tree.h's onSelect()/onToggle() doc comments).
+            // Label: its own click target, independent of the chevron --
+            // selecting a node is different from expanding it.
             rowHtml += std::format(
                 "<button type=\"button\" value=\"{}\" data-lumina-event=\"click\" data-lumina-target=\"{}-select\" "
                 "style=\"border:none;background:none;cursor:pointer;color:inherit;font:inherit;text-align:left;"

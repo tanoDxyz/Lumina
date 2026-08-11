@@ -11,23 +11,20 @@
 
 namespace lumina::widgets {
     namespace {
-        // Same fixed-literal palette (and "no Theme dependency" stance)
-        // Chart.cpp/LogPanel.cpp already use -- kept visually consistent
-        // with the rest of this catalog's status-color language rather
-        // than picked fresh here. Success is new to this palette (neither
-        // Chart nor LogPanel needed a "went well" color), reusing the
-        // same green LiveChart's own up-trend arrow already uses.
+        // Same fixed-literal palette Chart.cpp/LogPanel.cpp use, kept
+        // consistent with the rest of the catalog's status-color
+        // language. Success is new here (reuses the same green
+        // LiveChart's up-trend arrow uses).
         const lumina::style::Color kInfoColor = lumina::style::Color::rgb(0x4c, 0x8d, 0xff);
         const lumina::style::Color kSuccessColor = lumina::style::Color::rgb(0x5c, 0xb8, 0x5c);
         const lumina::style::Color kWarnColor = lumina::style::Color::rgb(0xee, 0xae, 0x5c);
         const lumina::style::Color kErrorColor = lumina::style::Color::rgb(0xe0, 0x5a, 0x5a);
 
         // Accent color plus an optional bracketed tag -- Info/Success stay
-        // untagged (the colored left border alone is enough to tell them
-        // apart from each other; text doesn't need to restate it), Warn/
-        // Error get the same "[WARN]"/"[ERROR]" bracket convention
-        // LogPanel.cpp's own rows use, for a reader scanning both widgets
-        // in the same app to recognize as the same severity language.
+        // untagged (the colored left border already tells them apart),
+        // Warn/Error get the same "[WARN]"/"[ERROR]" convention
+        // LogPanel.cpp's rows use, so both widgets read as the same
+        // severity language.
         std::pair<lumina::style::Color, std::string> accentFor(NotificationCenter::Level level) {
             switch (level) {
                 case NotificationCenter::Level::Success:
@@ -65,16 +62,13 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode NotificationCenter::build() const {
-        // Fixed to the viewport's top-right corner, same "position:fixed"
-        // approach Dialog.cpp's own overlay uses. z-index 1100, one above
-        // Dialog's own 1000 -- a toast is a transient system message, not
-        // part of whatever the reader is doing, so it stays visible even
-        // while a modal is open rather than being hidden behind it.
-        // pointer-events:none on the stack itself (so it never blocks
-        // clicks on whatever's underneath in the empty space around the
-        // toasts), re-enabled per-toast below (so a toast's own content
-        // -- if a caller adds interactive attributes via .attributes() --
-        // still receives them).
+        // Fixed to the viewport's top-right corner, same position:fixed
+        // approach Dialog.cpp's overlay uses. z-index 1100, one above
+        // Dialog's 1000, so a toast stays visible even while a modal is
+        // open. pointer-events:none on the stack itself (so it never
+        // blocks clicks in the empty space around toasts), re-enabled
+        // per-toast below so a toast's own interactive content still
+        // receives them.
         std::string css =
             "position:fixed;top:16px;right:16px;z-index:1100;display:flex;"
             "flex-direction:column;gap:8px;max-width:320px;pointer-events:none;" +

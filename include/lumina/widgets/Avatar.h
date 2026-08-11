@@ -11,34 +11,31 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A small circular identity marker. Renders either an image (once
-    // setImage() is called) or plain text -- typically one or two
-    // initials, though nothing enforces that -- centered inside a fixed-
-    // size circle. Same "developers reach for this by name" reasoning as
-    // Badge/Switch/Card: functionally just a styled, fixed-aspect <div>,
-    // but worth its own widget for the default look it bakes in.
+    // A small circular identity marker. Renders an image (once setImage()
+    // is called) or plain text -- typically initials -- centered in a
+    // fixed-size circle. Functionally just a styled <div>, but worth its
+    // own widget for the default look, like Badge/Switch/Card.
     class Avatar {
         public:
             explicit Avatar(std::string id, std::string text = {}, float sizePx = 40.0f);
 
-            // See Button::~Button()'s doc comment -- same mechanism.
+            // Auto-attaches to the enclosing builder scope, same as
+            // Button::~Button().
             ~Avatar();
 
             // Switches this avatar to render `src` as an image (object-fit:
-            // cover, so it fills the circle regardless of its own aspect
-            // ratio) instead of `text`. Same escaping/trust boundary as
-            // Image::src -- see its doc comment.
+            // cover, filling the circle regardless of aspect ratio)
+            // instead of `text`. Same trust boundary as Image::src.
             Avatar& setImage(std::string src);
             Avatar& setText(std::string newText) { text = std::move(newText); return *this; }
 
-            // `style().background`, if set, becomes the circle's fallback
-            // color (visible only while no image is set); `style().
-            // textColor` colors the initials text.
+            // `style().background`, if set, is the circle's fallback color
+            // (visible only when no image is set); `style().textColor`
+            // colors the initials text.
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 

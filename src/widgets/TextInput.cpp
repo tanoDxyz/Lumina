@@ -28,13 +28,10 @@ namespace lumina::widgets {
         }
         html += customAttributes.toHtml() + ">";
         lumina::core::VNode node(id, std::move(html));
-        // Opts this node into the diff engine's value-patching path (see
-        // VNode::getOwnValue) -- a re-render triggered by something
-        // unrelated to this field (another widget's state changing, a
-        // Theme switch) now patches style/value in place via
-        // setAttribute/`.value =` instead of destroying and recreating
-        // this <input>, which would otherwise silently steal focus and
-        // any uncommitted keystrokes.
+        // Opts into the diff engine's value-patching path: an unrelated
+        // re-render patches style/value in place via setAttribute/`.value
+        // =` instead of recreating this <input>, which would otherwise
+        // steal focus and uncommitted keystrokes.
         node.setOwnStyle(css);
         node.setOwnAttributes(customAttributes.getEntries());
         node.setOwnValue(value);

@@ -3,38 +3,36 @@
 #include <chrono>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace lumina::config {
 
-/// TLS settings for the server. Populated from the config file and/or CLI
-/// flags, but never trusted blindly -- see ServerConfig::resolveSsl().
+/// TLS settings, from the config file and/or CLI flags. Not trusted
+/// blindly -- see ServerConfig::resolveSsl().
 struct SslConfig {
-    /// User's intent, not a guarantee. `true` here does not mean the server
-    /// will actually run on TLS; see ServerConfig::resolveSsl().
+    /// User's intent, not a guarantee -- see resolveSsl().
     bool enabled = false;
-    /// Path to a PEM certificate file, relative to the working directory
-    /// unless absolute. Required (and must exist) for SSL to actually engage.
+    /// Path to a PEM certificate file (relative to cwd unless absolute).
+    /// Required for SSL to actually engage.
     std::string certFile;
-    /// Path to the matching PEM private key file. Required (and must exist)
-    /// for SSL to actually engage.
+    /// Path to the matching PEM private key file. Required for SSL to
+    /// actually engage.
     std::string keyFile;
-    /// Optional passphrase for an encrypted private key. Leave empty if the
-    /// key file isn't encrypted.
+    /// Optional passphrase if the key file is encrypted.
     std::string passphrase;
 };
 
 /// All settings needed to construct and run a Server. Assembled once at
-/// startup by ConfigLoader from built-in defaults, an optional JSON config
-/// file, and CLI flags (in that precedence order), then handed by value to
-/// `Server<SSL>`'s constructor.
+/// startup by ConfigLoader (defaults -> config file -> CLI flags) and
+/// passed by value to `Server<SSL>`'s constructor.
 struct ServerConfig {
-    /// Address to bind to, e.g. "0.0.0.0" for all interfaces or "127.0.0.1"
-    /// for local-only.
+    /// Address to bind to, e.g. "0.0.0.0" (all interfaces) or "127.0.0.1"
+    /// (local-only).
     std::string host = "0.0.0.0";
     /// TCP port to listen on. Validated to be non-zero by validate().
     std::uint16_t port = 8080;
-    /// TLS settings; see SslConfig. Whether they actually take effect is
-    /// decided separately by resolveSsl().
+    /// TLS settings; see SslConfig. Whether they take effect is decided
+    /// by resolveSsl().
     SslConfig ssl;
     /// How often the server broadcasts a tick patch to all connected
     /// clients. Must be positive; checked by validate().
@@ -45,48 +43,46 @@ struct ServerConfig {
     /// Directory containing the static site (currently just index.html).
     /// Must exist; checked by validate().
     std::string staticRoot = "www";
-    /// Hard cap on one upload's body size (see Server::onUpload()), in
-    /// bytes. Enforced both from the request's own Content-Length header
-    /// (a fast rejection before any body is read, when present) and
-    /// against the running total as bytes actually arrive (the backstop
-    /// for a request with no Content-Length, e.g. chunked
-    /// transfer-encoding) -- see Server::handleUpload()'s own doc
-    /// comment. Must be positive; checked by validate().
+    /// Hard cap on one upload's body size, in bytes. Enforced from the
+    /// Content-Length header when present, and against the running total
+    /// as bytes arrive otherwise (e.g. chunked transfer-encoding). Must be
+    /// positive; checked by validate().
     std::uint64_t maxUploadBytes = 20 * 1024 * 1024; // 20 MiB
 
-    /// Checks the settings that are either right or wrong on their own,
-    /// independent of what the running binary can actually do: port range,
-    /// tick interval sign, log level spelling, and whether staticRoot
-    /// exists on disk.
+    /// Which remote addresses may open a WebSocket connection. Checked
+    /// during the upgrade handshake, so a rejected client gets a plain
+    /// HTTP 403. Empty (default) means unrestricted.
     ///
-    /// Deliberately does NOT validate the SSL certificate/key -- that's a
-    /// "degrade gracefully" concern, not a "fail fast" one, and is handled
-    /// separately by resolveSsl() so a missing dev certificate never crashes
-    /// the process.
+    /// Each entry is matched via lumina::net::isAddressAllowed(): an exact
+    /// IP ("127.0.0.1") or an IPv4 CIDR range ("10.0.0.0/24"), detected by
+    /// whether it contains '/'. IPv6 CIDR isn't supported. For custom
+    /// logic (GeoIP, a DB lookup), use Server::onConnectionAttempt() --
+    /// both checks apply independently when both are configured.
+    std::vector<std::string> allowedRemoteAddresses;
+
+    /// Checks settings that are right or wrong on their own: port range,
+    /// tick interval sign, log level spelling, staticRoot existing on
+    /// disk, and each allowedRemoteAddresses CIDR entry being valid.
     ///
-    /// @throws std::invalid_argument with a human-readable message
-    ///         describing the first invalid setting found. Call once, after
-    ///         defaults, the config file, and CLI overrides have all been
-    ///         merged.
+    /// Does NOT validate the SSL cert/key -- that's handled separately by
+    /// resolveSsl() so a missing dev certificate doesn't crash the process.
+    ///
+    /// @throws std::invalid_argument describing the first invalid setting.
+    ///         Call once, after defaults/config file/CLI are merged.
     void validate() const;
 
-    /// Decides whether SSL should actually be used at runtime, given what
-    /// this binary was actually compiled with and what's actually on disk.
-    /// Checked in order: `ssl.enabled` itself, whether the binary was built
-    /// with TLS support at all, whether both cert and key paths are set,
-    /// and whether both files exist. The first failing check wins.
+    /// Decides whether SSL should actually run, given what this binary was
+    /// built with and what's on disk. Checked in order: `ssl.enabled`,
+    /// TLS build support, cert/key paths set, cert/key files exist. First
+    /// failing check wins.
     ///
-    /// Never throws -- a missing certificate, a missing key, or a binary
-    /// built without TLS support are all treated as "run on plain HTTP
-    /// instead" rather than a fatal error, so the server still starts even
-    /// if the dev certs get moved or deleted.
+    /// Never throws -- a missing cert/key or a non-TLS build all fall back
+    /// to plain HTTP instead of failing the process.
     ///
-    /// @param builtWithTls  Pass `true` iff this binary was compiled with
-    ///        `LUMINA_SSL_ENABLED` defined (see CMakeLists.txt).
-    /// @param reasonIfDisabled  Set to a human-readable explanation when the
-    ///        return value is `false`; left untouched when `true`.
-    /// @return `true` if the caller should instantiate `Server<true>`
-    ///         (TLS), `false` for `Server<false>` (plain HTTP).
+    /// @param builtWithTls  `true` iff compiled with `LUMINA_SSL_ENABLED`.
+    /// @param reasonIfDisabled  Set to a human-readable reason when
+    ///        returning `false`; untouched when `true`.
+    /// @return `true` to instantiate `Server<true>`, `false` for `Server<false>`.
     bool resolveSsl(bool builtWithTls, std::string& reasonIfDisabled) const;
 };
 

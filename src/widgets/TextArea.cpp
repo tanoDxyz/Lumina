@@ -25,14 +25,12 @@ namespace lumina::widgets {
             html += " style=\"" + lumina::core::escapeHtml(css) + "\"";
         }
         // Unlike <input>, a textarea's content is its text node, not a
-        // `value` attribute -- escaped for the same reason every other
-        // widget escapes user-supplied text going into a text node.
+        // `value` attribute -- escaped like any other text node.
         html += customAttributes.toHtml() + ">" + lumina::core::escapeHtml(value) + "</textarea>";
         lumina::core::VNode node(id, std::move(html));
-        // `.value =` works identically for a <textarea> as for an <input>
-        // client-side (see www/index.html's "setValue" case) even though
-        // the initial HTML represents it differently (text content vs. a
-        // value attribute) -- no special-casing needed here.
+        // `.value =` works the same for <textarea> as <input> client-side,
+        // even though the initial HTML differs (text content vs. value
+        // attribute) -- no special-casing needed.
         node.setOwnStyle(css);
         node.setOwnAttributes(customAttributes.getEntries());
         node.setOwnValue(value);

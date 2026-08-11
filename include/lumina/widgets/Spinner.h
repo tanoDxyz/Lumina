@@ -11,12 +11,11 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A small rotating loading indicator. Renders to a <div> whose inline
-    // style references a `lumina-spin` CSS animation -- the @keyframes
-    // rule itself lives once in www/index.html's stylesheet (inline style
-    // can express *using* an animation, never *defining* its keyframes).
-    // `style().border` sets the ring's color/thickness; a sensible default
-    // (2px, current text color) applies if unset.
+    // A small rotating loading indicator. Renders to a <div> using a
+    // `lumina-spin` CSS animation (the @keyframes rule lives in
+    // www/index.html -- inline style can use an animation but not define
+    // one). `style().border` sets the ring's color/thickness; defaults to
+    // 2px, current text color.
     class Spinner {
         public:
             explicit Spinner(std::string id, float sizePx = 24.0f);

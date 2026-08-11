@@ -13,76 +13,58 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A full month-grid date view -- day cells in a 7-column-wide table,
-    // leading/trailing days from the neighboring months filled in (grayed
-    // out, non-interactive) so every row is a complete week, month
-    // navigation via a header with prev/next arrows. Not a text-field
-    // popup like DatePicker (that one delegates entirely to the browser's
-    // native `<input type="date">`, with no date math of its own to
-    // reuse) -- this widget owns its own month-grid math via `<chrono>`'s
-    // calendar types (std::chrono::year_month_day/year_month_day_last/
-    // weekday), the same standard-library facility that exists precisely
-    // so nobody hand-rolls leap-year/days-in-month arithmetic themselves.
+    // A full month-grid date view: a 7-column table of day cells, with
+    // leading/trailing days from neighboring months grayed out and
+    // non-interactive so every row is a complete week, plus a header with
+    // prev/next navigation. Unlike DatePicker (which delegates to the
+    // browser's native `<input type="date">`), this widget does its own
+    // month-grid math via `<chrono>` calendar types.
     //
-    // Dates are plain ISO-8601 strings ("YYYY-MM-DD") everywhere in this
-    // class's own public API -- selection, "has events" marking, and
-    // what onSelect() reports -- same convention DatePicker's own
-    // value/min/max already use, so an app converting to/from a real
-    // date type does that once at its own edges, not per widget.
+    // Dates are plain ISO-8601 strings ("YYYY-MM-DD") throughout the
+    // public API -- same convention as DatePicker's value/min/max.
     class Calendar {
         public:
             // `year`/`month` (1-12) pick which month is displayed --
-            // caller-owned, like everything else in this catalog; there
-            // is no "today" this widget assumes on its own (a C++ server
-            // process has no reliable notion of the *browser's* time
-            // zone), which is also why `today` below is opt-in rather
-            // than defaulted from the server's own clock.
+            // caller-owned. There's no "today" assumed automatically (a
+            // C++ server process has no reliable notion of the browser's
+            // time zone), which is why `today` below is opt-in.
             Calendar(std::string id, int year, int month);
 
-            // See Chart::~Chart()'s doc comment -- same builder-DSL
-            // auto-attach mechanism.
+            // Auto-attaches to the enclosing builder scope, same as
+            // Chart::~Chart().
             ~Calendar();
 
             // Highlights one date as selected, if it falls within the
-            // displayed month -- a selected date outside it is a normal,
-            // silently-ignored state (the same "not an error" stance
-            // Chart's out-of-range labels take), since navigating months
-            // without losing the caller's selection is the whole point.
+            // displayed month -- a selection outside it is silently
+            // ignored, so navigating months doesn't lose the selection.
             Calendar& setSelectedDate(std::string isoDate) { selectedDate = std::move(isoDate); return *this; }
 
             // Highlights one date as "today" -- distinct from selection,
-            // so both can be visible (and different) at once. Empty (the
-            // default) shows no "today" marker at all.
+            // so both can show at once. Empty (default) shows no marker.
             Calendar& setToday(std::string isoDate) { today = std::move(isoDate); return *this; }
 
-            // Dates that get a small "has events" dot -- not necessarily
-            // sorted, not necessarily within the displayed month (any
-            // outside it are simply never drawn, same "not an error"
-            // stance as an out-of-range selectedDate).
+            // Dates that get a small "has events" dot. Not necessarily
+            // sorted; any outside the displayed month are simply not drawn.
             Calendar& setEventDates(std::vector<std::string> isoDates) { eventDates = std::move(isoDates); return *this; }
 
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Fired when a day *within the displayed month* is clicked
-            // (leading/trailing days from neighboring months are
-            // rendered inert -- see this class's own top comment); value
-            // is that day's full ISO date.
+            // Fired when a day within the displayed month is clicked
+            // (neighboring-month days are inert); value is that day's
+            // full ISO date.
             Calendar& onSelect(lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, "click", std::move(handler));
                 return *this;
             }
 
             // Fired when the header's prev/next arrow is clicked; value
-            // is the new "YYYY-MM" to display -- month/year rollover
-            // (December -> January, decrementing the year) is computed
-            // here via <chrono>, not left for application code to get
-            // wrong by hand.
+            // is the new "YYYY-MM" to display. Year rollover (Dec -> Jan)
+            // is computed here via <chrono>, not left to application code.
             Calendar& onNavigate(lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id + "-nav", "click", std::move(handler));
                 return *this;

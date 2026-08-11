@@ -33,20 +33,14 @@ namespace lumina::widgets {
         triggerHtml += customAttributes.toHtml() + ">" + lumina::core::escapeHtml(triggerLabel) + "</button>";
         lumina::core::VNode trigger(triggerId, triggerHtml);
 
-        // Item list: present as a child (and therefore in `output`) only
-        // while open -- closing removes it from the tree entirely (a
-        // RemoveChildOp), the same "not hidden-but-retained" choice
-        // Expansion's body makes, for the same reason: nothing about a
-        // closed menu's items is ever sent to a client that hasn't opened
-        // it.
+        // Item list: present as a child (and in `output`) only while open
+        // -- closing removes it from the tree entirely (a RemoveChildOp),
+        // same "not hidden-but-retained" choice Expansion's body makes.
         //
-        // Its background/border/shadow used to be hardcoded dark rgba()
-        // values regardless of page theme -- a floating dark popover reads
-        // fine over the framework's own dark default, but clashes badly
-        // once the page itself is light. Those three declarations now come
-        // from .lumina-menu-panel (see www/index.html) instead, the same
-        // themed-surface look Dialog's panel uses; only genuinely
-        // structural (non-color) properties stay inline here.
+        // Background/border/shadow come from .lumina-menu-panel (see
+        // www/index.html), the same themed-surface look Dialog's panel
+        // uses, so the popover adapts to light/dark; only structural
+        // (non-color) properties stay inline here.
         const std::string listId = id + "-list";
         lumina::core::VNode list(listId, {});
         std::string listHtml;

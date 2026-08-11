@@ -12,13 +12,10 @@
 
 namespace lumina::widgets {
     namespace {
-        // Same categorical palette Chart.cpp's own defaultSeriesColor()
-        // uses, duplicated rather than shared: it's seven lines of pure
-        // data, and exposing it as shared API surface between the two
-        // widgets would cost more (a new detail:: function neither
-        // widget's public contract needs) than this small duplication
-        // does. See Chart.cpp's own copy for the "why fixed literals, not
-        // Theme-derived" reasoning -- identical here.
+        // Same categorical palette as Chart.cpp's defaultSeriesColor(),
+        // duplicated rather than shared -- not worth a new detail::
+        // function for seven lines of data. See Chart.cpp for the
+        // fixed-literals-not-Theme reasoning.
         lumina::style::Color defaultSeriesColor(std::size_t index) {
             static const lumina::style::Color palette[] = {
                 lumina::style::Color::rgb(0x4c, 0x8d, 0xff), // blue
@@ -32,8 +29,8 @@ namespace lumina::widgets {
             return palette[index % count];
         }
 
-        // Trend colors for the latest-value readout -- fixed literals for
-        // the same reason defaultSeriesColor() is: no Theme dependency.
+        // Trend colors for the latest-value readout -- fixed literals, no
+        // Theme dependency, same as defaultSeriesColor().
         const lumina::style::Color kTrendUp = lumina::style::Color::rgb(0x5c, 0xb8, 0x5c);
         const lumina::style::Color kTrendDown = lumina::style::Color::rgb(0xe0, 0x5a, 0x5a);
 
@@ -42,11 +39,9 @@ namespace lumina::widgets {
         }
 
         // Reserved bottom-edge band height for the latest-value readout
-        // strip -- a fixed height regardless of series count (a busy
-        // multi-series chart just packs its chips tighter, see build()'s
-        // own comment on that tradeoff), kept separate from the plot area
-        // renderChartInner draws so the readout never overlaps real data,
-        // however high a series happens to peak.
+        // strip -- fixed regardless of series count (a busy chart just
+        // packs chips tighter), kept separate from the plot area so the
+        // readout never overlaps data.
         constexpr float kReadoutBandHeight = 22.0f;
         constexpr float kPulseMaxRadius = 8.0f;
     } // namespace
@@ -87,8 +82,8 @@ namespace lumina::widgets {
         const float plotHeight = heightPx - (showLatestValues ? kReadoutBandHeight : 0.0f);
 
         // "currentColor" throughout for axes/labels/legend text -- see
-        // Chart::build()'s own comment on why (theme-tracking with no
-        // Theme dependency here).
+        // Chart::build() for why (theme tracking without a Theme
+        // dependency).
         std::string svg = std::format(
             "<svg id=\"{}\" class=\"lumina-chart lumina-live-chart\" width=\"{}\" height=\"{}\" "
             "viewBox=\"0 0 {} {}\" xmlns=\"http://www.w3.org/2000/svg\" font-size=\"11\" "
@@ -101,9 +96,8 @@ namespace lumina::widgets {
         svg += customAttributes.toHtml() + ">";
 
         // Snapshot the rolling deques into the vectors renderChartInner
-        // expects. Cheap: `windowCapacity` is meant to be a screenful of
-        // points (tens, not millions), so this copy costs nothing next to
-        // the SVG string-building it feeds into.
+        // expects. Cheap -- `windowCapacity` is meant to be a screenful
+        // of points (tens, not millions).
         std::vector<std::string> labelSnapshot(labels.begin(), labels.end());
         std::vector<Chart::Series> seriesSnapshot;
         seriesSnapshot.reserve(series.size());
@@ -122,14 +116,10 @@ namespace lumina::widgets {
                                          pulseLatest && innerKind == Chart::Kind::Line ? &lastPoints : nullptr);
 
         // Live pulse: an expanding, fading ring on each series' newest
-        // point -- SVG's own <animate>, so this is genuinely live even
-        // though nothing on the client is running JS to make it so; the
-        // browser's SVG engine drives the animation frame-by-frame on its
-        // own once this markup lands, same as a CSS animation would.
-        // Drawn on top of (not behind) the solid point circle
-        // renderChartInner already drew, as a translucent ring that
-        // expands past it -- a "just arrived" ping, not a replacement for
-        // the point itself.
+        // point, via SVG <animate> -- the browser drives the animation
+        // itself once the markup lands, no client JS needed. Drawn on
+        // top of the solid point circle renderChartInner already drew,
+        // as a translucent ring expanding past it.
         for (std::size_t i = 0; i < lastPoints.size(); ++i) {
             const auto [x, y] = lastPoints[i];
             const auto color = seriesSnapshot[i].color ? *seriesSnapshot[i].color : defaultSeriesColor(i);
@@ -142,13 +132,11 @@ namespace lumina::widgets {
         }
 
         if (showLatestValues) {
-            // One row along the reserved bottom band, left to right --
-            // "name value trend" chips packed with a fixed gap. Doesn't
-            // measure text width any more precisely than the legend's own
-            // ~6px/char estimate does (see Chart.cpp); a chart with many
-            // series just runs its chips off the right edge rather than
-            // wrapping, the same "approximate, not exact" tradeoff the
-            // legend already makes.
+            // One row along the reserved bottom band: "name value trend"
+            // chips packed with a fixed gap, left to right. Text width is
+            // an estimate (~6px/char, same basis as the legend in
+            // Chart.cpp); a chart with many series runs chips off the
+            // right edge rather than wrapping.
             const float rowY = plotHeight + kReadoutBandHeight / 2.0f + 4.0f;
             float x = 8.0f;
             for (std::size_t i = 0; i < series.size(); ++i) {
@@ -176,9 +164,9 @@ namespace lumina::widgets {
                 svg += std::format(
                     "<text x=\"{}\" y=\"{}\" fill=\"{}\" dominant-baseline=\"middle\">{}</text>",
                     num(x + 8.0f), num(rowY), trendColor.toCss(), lumina::core::escapeHtml(label));
-                // ~6.2px/char at this font-size, same approximation basis
-                // as the legend's estimate (see Chart.cpp), plus the
-                // leading dot and a fixed gap before the next chip.
+                // ~6.2px/char estimate (same basis as the legend in
+                // Chart.cpp), plus the leading dot and a fixed gap before
+                // the next chip.
                 x += 14.0f + static_cast<float>(label.size()) * 6.2f + 16.0f;
             }
         }

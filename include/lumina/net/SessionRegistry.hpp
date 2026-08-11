@@ -5,6 +5,7 @@
 
 #include <uwebsockets/App.h>
 
+#include <cstdint>
 #include <mutex>
 #include <string_view>
 #include <unordered_set>
@@ -16,36 +17,33 @@ namespace lumina::net {
 /// broadcasts messages to all of them.
 ///
 /// Templated on `SSL` for the same reason as Server -- `uWS::WebSocket<SSL,
-/// true, UserData>` is a different concrete type for the plain and TLS
-/// cases, so SessionRegistry<true> and SessionRegistry<false> are two
-/// distinct instantiations, each tracking sockets of one concrete type.
+/// true, UserData>` is a distinct type per SSL value, so
+/// SessionRegistry<true> and SessionRegistry<false> each track sockets of
+/// one concrete type.
 ///
 /// @par Threading
 /// Every public method here is only ever called from the uWS event-loop
-/// thread: directly from open/message/close/drain handlers in Server, or
-/// from work handed to the loop via `Loop::defer` (see
-/// Server::broadcastTick). The mutex is defensive insurance against that
-/// invariant being broken later, not a substitute for it -- a lock alone
-/// would not make it safe to touch a uWS socket from a foreign thread, since
-/// the sockets themselves are not thread-safe.
+/// thread (directly from open/message/close/drain handlers, or via
+/// `Loop::defer`; see Server::broadcastTick). The mutex is defensive
+/// insurance against that invariant breaking, not a substitute for it -- a
+/// lock alone doesn't make it safe to touch a uWS socket from another
+/// thread.
 template <bool SSL>
 class SessionRegistry {
 public:
-    /// The concrete WebSocket pointer type this registry tracks --
-    /// `uWS::WebSocket<SSL, true, PerSocketData>`.
+    /// The concrete WebSocket pointer type this registry tracks.
     using Socket = uWS::WebSocket<SSL, true, PerSocketData>;
 
     /// Registers a newly-opened connection. Called once from
-    /// Server::onOpen, after `ws`'s PerSocketData::id has been assigned.
+    /// Server::onOpen, after `ws`'s PerSocketData::id is assigned.
     /// @param ws  Non-owning pointer; uWS owns the socket's lifetime.
     void add(Socket* ws) {
         std::lock_guard<std::mutex> lock(mutex_);
         sessions_.insert(ws);
     }
 
-    /// Deregisters a connection that has closed. Called once from
-    /// Server::onClose. A no-op if `ws` was never added or was already
-    /// removed (erase on a missing key is harmless).
+    /// Deregisters a closed connection. Called once from Server::onClose.
+    /// A no-op if `ws` was never added or already removed.
     /// @param ws  The socket to stop tracking. Not dereferenced here.
     void remove(Socket* ws) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -58,31 +56,47 @@ public:
         return sessions_.size();
     }
 
-    /// @return A snapshot of every currently-open connection's public info
-    ///         (ConnectionInfo), copied out of each socket's PerSocketData.
-    ///         Order is unspecified (iteration order of an unordered_set) --
-    ///         a caller that wants a stable display order (e.g. by id, or
-    ///         oldest-first) should sort this itself.
+    /// @return A snapshot of every open connection's public info, copied
+    ///         out of each socket's PerSocketData. Order is unspecified --
+    ///         sort it yourself for a stable display order.
     std::vector<ConnectionInfo> snapshot() const {
         std::lock_guard<std::mutex> lock(mutex_);
         std::vector<ConnectionInfo> result;
         result.reserve(sessions_.size());
         for (auto* ws : sessions_) {
             const auto* data = ws->getUserData();
-            result.push_back(ConnectionInfo{data->id, data->connectedSince, data->viewportWidth});
+            result.push_back(ConnectionInfo{
+                data->id, data->connectedSince, data->remoteAddress, data->userAgent, data->viewportWidth,
+                data->viewportHeight, data->reportedDeviceClass, data->messagesSent, data->bytesSent,
+                data->messagesReceived, data->bytesReceived, data->lastMessageAt, data->pageId});
         }
         return result;
     }
 
-    /// Sends `message` to exactly the connection identified by
-    /// `connectionId`, if it's still open -- the personalized counterpart
-    /// to broadcast(). Used for per-connection patches (see
-    /// Server::sendPatchesTo), where different connections may be looking
-    /// at different content (e.g. a different Responsive breakpoint) and
-    /// so cannot all receive the same message.
+    /// @return Messages sent to any connection via broadcast()/sendTo()
+    ///         over this registry's lifetime -- a running total that,
+    ///         unlike snapshot()'s per-connection counts, survives
+    ///         connection close.
+    std::uint64_t totalMessagesSent() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return totalMessagesSent_;
+    }
+
+    /// @return Total payload bytes sent via broadcast()/sendTo() over this
+    ///         registry's lifetime -- same "survives close" reasoning as
+    ///         totalMessagesSent().
+    std::uint64_t totalBytesSent() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return totalBytesSent_;
+    }
+
+    /// Sends `message` to the connection identified by `connectionId`, if
+    /// still open -- the personalized counterpart to broadcast(). Used
+    /// for per-connection patches (Server::sendPatchesTo) where different
+    /// connections may need different content.
     /// @return Whether a matching open connection was found and sent to.
-    ///         `false` is not an error -- the connection may have closed
-    ///         between when a caller decided to send and when this runs.
+    ///         `false` isn't an error -- the connection may have closed
+    ///         between the caller's decision to send and this running.
     bool sendTo(std::uint64_t connectionId, std::string_view message) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (auto* ws : sessions_) {
@@ -94,6 +108,10 @@ public:
                 return false;
             }
             ws->send(message, uWS::OpCode::TEXT);
+            ws->getUserData()->messagesSent += 1;
+            ws->getUserData()->bytesSent += message.size();
+            totalMessagesSent_ += 1;
+            totalBytesSent_ += message.size();
             return true;
         }
         return false;
@@ -101,16 +119,13 @@ public:
 
     /// Sends `message` as a WebSocket text frame to every open connection.
     ///
-    /// Skips (and logs a warning for) any connection whose outgoing buffer
-    /// is already backed up past `kMaxBufferedBytes`, rather than growing
-    /// it unbounded for a slow client. This is the single most common way a
-    /// naive broadcast loop falls over in production -- one slow reader
-    /// otherwise accumulates unbounded memory and can stall writes to
-    /// everyone else -- so Phase 0 confronts it from the start instead of
-    /// discovering it later under load.
+    /// Skips (and warns for) any connection whose outgoing buffer already
+    /// exceeds `kMaxBufferedBytes`, rather than growing it unbounded for a
+    /// slow client -- one slow reader shouldn't be able to stall or OOM
+    /// everyone else.
     ///
-    /// @param message  The payload to send, e.g. the JSON patch produced by
-    ///        Server::broadcastTick. Sent verbatim as OpCode::TEXT.
+    /// @param message  The payload to send, e.g. Server::broadcastTick's
+    ///        JSON patch. Sent verbatim as OpCode::TEXT.
     void broadcast(std::string_view message) {
         constexpr unsigned int kMaxBufferedBytes = 1u << 20; // 1 MiB per connection
 
@@ -123,12 +138,21 @@ public:
                 continue;
             }
             ws->send(message, uWS::OpCode::TEXT);
+            ws->getUserData()->messagesSent += 1;
+            ws->getUserData()->bytesSent += message.size();
+            totalMessagesSent_ += 1;
+            totalBytesSent_ += message.size();
         }
     }
 
 private:
     mutable std::mutex mutex_;
     std::unordered_set<Socket*> sessions_;
+    /// Lifetime totals across every send this registry has done,
+    /// including connections that have since closed -- can't be
+    /// reconstructed from sessions_ alone.
+    std::uint64_t totalMessagesSent_ = 0;
+    std::uint64_t totalBytesSent_ = 0;
 };
 
 } // namespace lumina::net

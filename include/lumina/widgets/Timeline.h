@@ -17,37 +17,28 @@
 namespace lumina::widgets {
     // A vertical feed of dated/titled entries -- a connector line down
     // the left edge with a colored dot per entry, title/timestamp/
-    // description to the right. Purely a display widget, like
-    // ProgressBar/Badge: it reports no events of its own. Each entry is
-    // a real child VNode (see Timeline::build()'s own doc comment) rather
-    // than one blob, since a growing changelog/activity feed -- the
-    // expected use -- appends entries one at a time across renders, and
-    // that should cost one AddChildOp, not a full re-send of everything
-    // above it.
+    // description to the right. Purely a display widget, reports no
+    // events. Each entry is a real child VNode, not one blob, so
+    // appending an entry to a growing feed costs one AddChildOp, not a
+    // full re-send.
     class Timeline {
         public:
             struct Entry {
                 std::string id;
                 std::string title;
                 // Caller-formatted display string ("2 min ago", "Aug 10,
-                // 2026 14:03") -- not parsed or validated, the same
-                // "just a label" stance this catalog takes wherever a
-                // caller already has a formatted string in hand (see
-                // LiveChart's own point-label strings).
+                // 2026 14:03") -- not parsed or validated.
                 std::string timestamp;
                 // Optional -- omitted from rendering entirely when empty,
                 // not rendered as an empty paragraph.
                 std::string description;
                 // Unset picks a color from the same built-in palette
-                // Chart::Series/LiveChart::SeriesSpec use, by entry
-                // index -- see Chart.cpp's defaultSeriesColor().
+                // Chart/LiveChart use, by entry index.
                 std::optional<lumina::style::Color> color;
 
-                // Defaulted, same as Color's own -- what lets a caller
-                // put std::vector<Entry> directly in a State<T> and get
-                // State<T>::set()'s "skip the notify if nothing actually
-                // changed" optimization (see its own doc comment in
-                // State.h) instead of always-notify.
+                // Defaulted so a caller can put std::vector<Entry> in a
+                // State<T> and get set()'s skip-if-unchanged optimization
+                // (see State.h).
                 bool operator==(const Entry&) const = default;
             };
 
@@ -70,10 +61,9 @@ namespace lumina::widgets {
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Each entry is a real child VNode, keyed by its own id --
-            // see this class's own top comment for why (an appended
-            // entry should diff as one AddChildOp, not a whole-widget
-            // replace).
+            // Each entry is a real child VNode, keyed by its own id, so
+            // an appended entry diffs as one AddChildOp, not a
+            // whole-widget replace.
             lumina::core::VNode build() const;
 
         private:

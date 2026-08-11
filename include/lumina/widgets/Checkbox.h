@@ -13,12 +13,10 @@
 
 namespace lumina::widgets {
     // A labeled checkbox. Renders to <label><input type="checkbox">text
-    // </label> so clicking the visible text toggles it too, not just the
-    // small box. Reports "true"/"false" as its event value on change --
-    // see www/index.html's readValue(), which reads `.checked` rather than
-    // `.value` specifically for checkboxes (a checkbox's own `.value` is
-    // always the fixed string "on", an HTML quirk unrelated to whether
-    // it's actually checked).
+    // </label>, so clicking the label text toggles it too. Reports
+    // "true"/"false" on change -- readValue() in www/index.html reads
+    // `.checked` for checkboxes, since a checkbox's own `.value` is
+    // always the fixed string "on".
     class Checkbox {
         public:
             Checkbox(std::string id, std::string label, bool checked = false);
@@ -32,15 +30,13 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation. Applied to the <label> (root
-            // element), same as style().
+            // Extra HTML attributes beyond Style -- see Button::attributes().
+            // Applied to the <label> (root element), same as style().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Registers `handler` for `eventName` on this checkbox's own
-            // id with whatever Server is currently running -- see
-            // Button::on()'s doc comment for the full explanation.
+            // id -- see Button::on()'s doc comment.
             Checkbox& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

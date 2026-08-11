@@ -1,18 +1,13 @@
 // Knob: a rotary single-value input -- one State<double>, one Knob, one
-// Label showing the current value. The first (and, at time of writing,
-// only) widget built on the pointer-drag primitive (see
-// www/index.html's own doc comment on data-lumina-drag and Knob.h's own
-// top comment) -- everything else in this catalog reports click/change/
-// scroll, never a continuous drag gesture. Same shape as
-// button_example.cpp's own top comment describes for every widget-gallery
-// example: runKnobDsl() and runKnobExplicit() build and serve the
-// identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
+// Label showing the current value. The only widget here built on the
+// pointer-drag primitive (see www/index.html's `data-lumina-drag`) rather
+// than click/change/scroll. Like every widget example:
+// runKnobDsl()/runKnobExplicit() build and serve the same app two ways,
+// picked by main() via `--style=dsl|explicit` (default: dsl) through
 // support/ExampleCli.h.
 //
-// Click and drag anywhere around the knob in the browser -- the value
-// tracks the pointer's angle live while dragging (see onDrag() below),
-// not just on release.
+// Click and drag anywhere around the knob -- the value tracks the
+// pointer's angle live while dragging, not just on release.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"

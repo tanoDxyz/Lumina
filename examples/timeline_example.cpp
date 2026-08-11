@@ -1,20 +1,14 @@
 // Timeline: a deploy-activity feed that grows one click at a time -- one
 // State<std::vector<Timeline::Entry>> holding every entry so far, and an
-// "Add deploy event" button that appends a synthetic one. Same shape as
-// button_example.cpp's own top comment describes for every widget-gallery
-// example: runTimelineDsl() and runTimelineExplicit() build and serve the
-// identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
-// support/ExampleCli.h.
+// "Add deploy event" button that appends a synthetic one. Like every
+// widget example: runTimelineDsl()/runTimelineExplicit() build and serve
+// the same app two ways, picked by main() via `--style=dsl|explicit`
+// (default: dsl) through support/ExampleCli.h.
 //
-// Timeline itself holds no state of its own (unlike LiveChart/LogPanel --
-// see either's own doc comment for that different shape): it's rebuilt
-// fresh from `entries` every render, same as every other widget in this
-// file. What makes an appended entry still cheap (see Timeline.h's own
-// top comment) is that each entry's id stays stable across renders, so
-// the diff engine recognizes "everything but the new last entry is
-// unchanged" regardless of the Timeline object itself being freshly
-// constructed each time.
+// Timeline holds no state of its own -- rebuilt fresh from `entries`
+// every render. Each entry's id stays stable across renders, so the diff
+// engine recognizes "everything but the new last entry is unchanged"
+// even though the Timeline object itself is freshly constructed each time.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"

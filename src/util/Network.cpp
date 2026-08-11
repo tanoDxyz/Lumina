@@ -18,10 +18,8 @@ namespace lumina::util {
             try {
                 asio::io_context io;
                 asio::ip::tcp::resolver resolver(io);
-                // Resolving our own hostname with no service name returns
-                // one endpoint per IP address configured on this machine --
-                // exactly the set another device on the same network could
-                // use to reach us.
+                // Resolving our own hostname with no service returns one
+                // endpoint per IP configured on this machine.
                 const auto results = resolver.resolve(asio::ip::host_name(), "");
 
                 for (const auto& entry : results) {
@@ -31,13 +29,12 @@ namespace lumina::util {
                     }
                 }
 
-                // Resolver order isn't guaranteed stable across platforms;
-                // sorting just keeps the log output deterministic run to run.
+                // Resolver order isn't stable across platforms; sort for
+                // deterministic output.
                 std::sort(addresses.begin(), addresses.end());
                 addresses.erase(std::unique(addresses.begin(), addresses.end()), addresses.end());
             } catch (const std::exception&) {
-                // Best-effort: no network, no resolvable hostname, etc. all
-                // just mean "nothing to report", not a reason to fail startup.
+                // Best-effort: no network/hostname just means nothing to report.
             }
             return addresses;
         }
@@ -45,14 +42,9 @@ namespace lumina::util {
 
     std::vector<std::string> localIPv4Addresses() {
         // Hostname resolution goes through the OS resolver, which in rare
-        // environments (no network configured, a broken DNS/mDNS setup) can
-        // hang far longer than a startup log line is worth waiting for --
-        // this has been observed to stall unpredictably even when a direct
-        // standalone call resolves in milliseconds. Run it on its own
-        // thread with a hard deadline so a slow/hung resolver can never
-        // delay the server actually starting to accept connections; on
-        // timeout, detach the worker and report no addresses rather than
-        // block.
+        // environments (broken DNS/mDNS) can hang far longer than a log
+        // line is worth. Run it on its own thread with a hard deadline;
+        // on timeout, detach the worker and report no addresses.
         std::promise<std::vector<std::string>> promise;
         std::future<std::vector<std::string>> future = promise.get_future();
 

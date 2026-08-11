@@ -12,21 +12,15 @@
 namespace lumina::style {
     // A CSS `color-scheme:...;` declaration inferred from `background`,
     // for widgets whose native browser chrome (DatePicker/TimePicker's
-    // calendar/clock icon and popup, today) needs to match whatever
-    // background they actually ended up with -- see DatePicker.cpp's own
-    // doc comment for the full "why" (an app with its own separate theme
-    // switch can leave the inherited, OS-driven `color-scheme` disagreeing
-    // with this element's real background).
+    // calendar/clock icon) needs to match their actual background -- see
+    // DatePicker.cpp for why the inherited OS-driven default can disagree.
     //
-    // Standard relative-luminance-ish luma weighting (0.299/0.587/0.114 --
-    // the same weights broadcast/JPEG luma uses), not true perceptual
-    // luminance (which involves gamma correction) -- good enough for a
-    // binary light/dark call on an arbitrary background color, not worth
-    // the extra math for this.
+    // Uses standard luma weighting (0.299/0.587/0.114, JPEG-style), not
+    // true perceptual luminance -- good enough for a binary light/dark
+    // call.
     //
-    // Returns an empty string when `background` is unset -- correctly a
-    // no-op, leaving whatever `color-scheme` this element would otherwise
-    // inherit (the OS-driven :root default, for an unstyled field) alone.
+    // Returns an empty string when `background` is unset, leaving the
+    // inherited `color-scheme` alone.
     inline std::string colorSchemeFor(const std::optional<Color>& background) {
         if (!background) return {};
         const double luma = 0.299 * background->r + 0.587 * background->g + 0.114 * background->b;

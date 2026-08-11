@@ -13,18 +13,13 @@
 
 namespace lumina::widgets {
     // A color swatch field, rendering to <input type="color">. `value` is
-    // a plain "#rrggbb" hex string -- the exact format the HTML color
-    // input itself uses (see lumina::style::Color::toCss() for the same
-    // format elsewhere in this codebase), so no parsing on either side of
-    // the wire and no dependency on Color here.
+    // a plain "#rrggbb" hex string, the same format the HTML input itself
+    // uses, so no parsing is needed and no dependency on Color here.
     //
-    // Same "change"-not-"input", VNode::setOwnValue patch-in-place
-    // behavior as TextInput -- see its own doc comment for why. Unlike
-    // TextInput/DatePicker/TimePicker, this one *does* get its own default
-    // sizing in www/index.html (`.lumina-colorpicker`, not `.lumina-
-    // input`) -- a color swatch renders as a small square, not a text box,
-    // so reusing the text-field padding/border look here would just look
-    // wrong regardless of theme.
+    // Same "change"-not-"input", setOwnValue patch-in-place behavior as
+    // TextInput. Unlike TextInput/DatePicker/TimePicker, it gets its own
+    // default sizing (`.lumina-colorpicker`) since a color swatch renders
+    // as a small square, not a text box.
     class ColorPicker {
         public:
             explicit ColorPicker(std::string id, std::string value = "#000000");
@@ -38,14 +33,12 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Registers `handler` for `eventName` on this field's own id
-            // with whatever Server is currently running -- see
-            // Button::on()'s doc comment for the full explanation.
+            // -- see Button::on()'s doc comment.
             ColorPicker& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

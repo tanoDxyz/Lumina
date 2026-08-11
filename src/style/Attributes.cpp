@@ -39,8 +39,13 @@ namespace lumina::style {
         std::string html;
         std::string keys;
         for (const auto& [name, value] : entries) {
-            html += " " + name + "=\"" + lumina::core::escapeHtml(value) + "\"";
-            keys += (keys.empty() ? "" : " ") + name;
+            // `name` is escaped too, not just `value` -- a no-op for
+            // legitimate calls, but set() doesn't stop `name` being built
+            // from untrusted data, and an unescaped `"` would break out
+            // of the attribute.
+            const std::string escapedName = lumina::core::escapeHtml(name);
+            html += " " + escapedName + "=\"" + lumina::core::escapeHtml(value) + "\"";
+            keys += (keys.empty() ? "" : " ") + escapedName;
         }
         html += " data-lumina-attr-keys=\"" + lumina::core::escapeHtml(keys) + "\"";
         return html;

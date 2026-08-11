@@ -1,33 +1,19 @@
-// GlowButton: the worked answer to "what if I want a button but don't want
-// to use Button?" -- a click counter, same shape as button_example.cpp's
-// own (its reference example, see that file's top comment), but every
-// widget below is GlowButton, a class that never includes, subclasses, or
-// otherwise touches Button.h/Button.cpp at all.
+// GlowButton: a click counter built as a widget that never includes,
+// subclasses, or touches Button.h/Button.cpp -- proof that reporting a
+// click back to the server is a public wire protocol, not something
+// reserved for this catalog's own widgets:
+//   1. render an element carrying `data-lumina-event="click"` (see
+//      GlowButton.cpp's build()),
+//   2. register a handler for (id, "click") via
+//      lumina::core::registerHandlerWithCurrentEventRouter() -- the same
+//      free function Button::on() itself calls (see EventBinding.h).
+// GlowButton.h/.cpp copy Button's shape (constructor, style()/
+// attributes(), on()/onClick(), build()) purely by convention -- there's
+// no `Widget` base class to satisfy.
 //
-// What makes that possible: reporting a click back to the server is a
-// *public* wire protocol, not something reserved for this catalog's own
-// widgets --
-//   1. render a real HTML element carrying `data-lumina-event="click"`
-//      (see GlowButton.cpp's build() -- it's one attribute on a <button>),
-//   2. register a handler for (this element's id, "click") with whatever
-//      EventRouter is current, via the same
-//      lumina::core::registerHandlerWithCurrentEventRouter() Button::on()
-//      itself calls (see lumina/core/EventBinding.h -- it's a free
-//      function, not a private detail Button owns),
-// and that's the entire contract. GlowButton.h/.cpp copy Button's own
-// shape (constructor, style()/attributes() accessors, on()/onClick(),
-// build() -> VNode, a destructor that auto-attaches under the builder
-// DSL) not because anything *requires* that shape -- there is no `Widget`
-// base class to implement, no interface to satisfy -- but because it's
-// the shape every widget in this catalog already converged on, and there
-// was no reason to invent a different one just to prove independence
-// from Button specifically.
-//
-// Same shape as every other widget-gallery example: runGlowButtonDsl()
-// and runGlowButtonExplicit() build and serve the identical app two
-// different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
-// support/ExampleCli.h.
+// runGlowButtonDsl() and runGlowButtonExplicit() build and serve the
+// identical app two ways; main() picks via `--style=dsl|explicit`
+// (default: dsl) using support/ExampleCli.h.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -62,10 +48,9 @@ namespace {
                     GlowButton("inc-btn", "Increment").onClick([&](const std::string&) {
                         clickCount.update([](int value) { return value + 1; });
                     });
-                    // A second instance proving glowColor/pulse are real
-                    // per-instance state, not a shared default: a warm
-                    // amber glow that breathes while the count is even,
-                    // just to show setPulse()/setGlowColor() both work.
+                    // Second instance proving glowColor/pulse are
+                    // per-instance, not shared: an amber glow that
+                    // pulses while the count is even.
                     GlowButton resetButton("reset-btn", "Reset",
                                             lumina::style::Color::rgb(0xee, 0xae, 0x5c));
                     resetButton.setPulse(clickCount.get() != 0 && clickCount.get() % 2 == 0);
@@ -81,9 +66,8 @@ namespace {
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way.
-    // Produces an identical VNode tree and identical wire behavior;
-    // compare against runGlowButtonDsl() line for line.
+    // Explicit version: same app, built the traditional way; compare
+    // against runGlowButtonDsl() line for line.
     int runGlowButtonExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 

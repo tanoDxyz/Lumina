@@ -22,9 +22,8 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Expansion::build() const {
-        // The chevron is a plain Unicode character rotated via CSS
-        // transform rather than an icon font/SVG -- consistent with the
-        // rest of this widget set not depending on any external asset.
+        // Chevron is a plain Unicode character rotated via CSS transform,
+        // not an icon font/SVG -- no external asset dependency.
         std::string headerHtml =
             "<button type=\"button\" id=\"" + id + "-header\" class=\"lumina-expansion-header\" data-lumina-event=\"click\" "
             "data-lumina-target=\"" + id + "\" style=\"display:flex;align-items:center;gap:8px;"
@@ -35,9 +34,8 @@ namespace lumina::widgets {
             lumina::core::escapeHtml(title) + "</button>";
         lumina::core::VNode header(id + "-header", headerHtml);
 
-        // Body: present as a child (and therefore in `output`) only while
-        // expanded -- collapsing removes it from the tree entirely (a
-        // RemoveChildOp), it isn't hidden-but-retained client-side.
+        // Body: present as a child only while expanded -- collapsing
+        // removes it entirely (a RemoveChildOp), not hidden via CSS.
         const std::string bodyId = id + "-body";
         lumina::core::VNode body(bodyId, {});
         std::string bodyHtml;

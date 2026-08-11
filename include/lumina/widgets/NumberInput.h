@@ -14,10 +14,9 @@
 
 namespace lumina::widgets {
     // A numeric field with optional min/max/step, rendering to
-    // <input type="number">. Reports its value as a string, same as
-    // Slider -- parse it yourself (std::stod etc.). Same "change"-not-
-    // "input" timing and VNode::setOwnValue patch-in-place behavior as
-    // TextInput -- see its doc comment.
+    // <input type="number">. Reports its value as a string -- parse it
+    // yourself (std::stod etc.). Same "change"-not-"input" timing and
+    // setOwnValue patch-in-place behavior as TextInput.
     class NumberInput {
         public:
             NumberInput(std::string id, double value, std::optional<double> min = std::nullopt,

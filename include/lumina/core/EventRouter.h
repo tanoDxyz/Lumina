@@ -11,46 +11,36 @@
 namespace lumina::core {
     // Maps a (target element id, event name) pair to a handler, and
     // dispatches incoming client events to whichever handler is
-    // registered for them.
+    // registered.
     //
-    // This is the server-side half of the data-lumina-event wiring already
-    // present on Button/Picker: the client reports
-    // `{"event": eventName, "target": id}` over the WebSocket whenever a
-    // tagged element fires that event (see www/index.html), Server::onMessage
-    // parses that payload, and hands (target, event) to dispatch() here to
-    // decide what it actually means. The framework-level pattern is:
-    // event router dispatches -> handler mutates a State<T> -> the State's
-    // subscriber pushes the new value out to clients. See runServer() in
-    // main.cpp for a full example of that chain.
+    // Server-side half of the data-lumina-event wiring: the client
+    // reports `{"event": eventName, "target": id}` over the WebSocket,
+    // Server::onMessage parses it and hands (target, event) to
+    // dispatch(). Pattern: dispatch -> handler mutates a State<T> ->
+    // the State's subscriber pushes the change to clients.
     //
-    // Deliberately not thread-safe: like everything else Server touches
-    // per-message, both on() (registered once at startup, before run()) and
-    // dispatch() (called from Server::onMessage) are expected to run on a
-    // single thread -- the event-loop thread, once the server is running.
+    // Not thread-safe: on() and dispatch() are both expected to run on
+    // a single thread (the event-loop thread).
     class EventRouter {
         public:
             // Receives whatever the client reported as `value` alongside
-            // the event (see www/index.html's send logic) -- the reported
-            // checkbox checked-state, slider/number position, text input
-            // content, selected radio/picker value, etc. Empty string for
-            // widgets that don't report one (e.g. a plain Button click) --
-            // handlers that don't care simply ignore the parameter.
+            // the event -- checkbox checked-state, slider/number
+            // position, text content, selected value, etc. Empty string
+            // for widgets that don't report one (e.g. a Button click).
             using Handler = std::function<void(const std::string& value)>;
 
             // Registers `handler` to run whenever `eventName` is reported
-            // for `targetId`. Registering the same (targetId, eventName)
-            // pair again replaces the previous handler -- a widget only
-            // ever means one thing when a given event fires on it.
+            // for `targetId`. Registering the same pair again replaces
+            // the previous handler.
             void on(std::string targetId, std::string eventName, Handler handler);
 
-            // Looks up and invokes the handler registered for (targetId,
-            // eventName), if any, passing it `value`.
-            // @return Whether a handler was found and invoked. `false` is
-            //         not an error: a client is not a trusted source, so an
-            //         event for an unregistered target/name is an expected,
-            //         safely-ignored outcome, not a bug to raise loudly
-            //         about -- see Server::onMessage, which just logs it at
-            //         debug level.
+            // Looks up and invokes the handler for (targetId, eventName),
+            // if any, passing it `value`. A handler that throws is
+            // caught and logged, not propagated.
+            // @return Whether a handler was found and invoked. `false`
+            //         isn't an error -- an event for an unregistered
+            //         target/name is an expected, safely-ignored outcome
+            //         from an untrusted client.
             bool dispatch(const std::string& targetId, const std::string& eventName,
                           const std::string& value) const;
 

@@ -17,6 +17,7 @@ set(LUMINA_WIDGET_EXAMPLE_COMMON_SOURCES
     ${CMAKE_SOURCE_DIR}/src/util/Logger.cpp
     ${CMAKE_SOURCE_DIR}/src/util/Network.cpp
     ${CMAKE_SOURCE_DIR}/src/net/TickBroadcaster.cpp
+    ${CMAKE_SOURCE_DIR}/src/net/IpFilter.cpp
     ${CMAKE_SOURCE_DIR}/src/core/VNode.cpp
     ${CMAKE_SOURCE_DIR}/src/core/EventRouter.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Diff.cpp
@@ -152,10 +153,30 @@ add_lumina_widget_example(lumina_example_autocomplete autocomplete_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp)
 add_lumina_widget_example(lumina_example_fileupload fileupload_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp)
+add_lumina_widget_example(lumina_example_http_routes http_routes_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/layouts/Card.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Link.cpp)
 add_lumina_widget_example(lumina_example_splitter splitter_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Splitter.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Slider.cpp)
+add_lumina_widget_example(lumina_example_taginput taginput_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/TagInput.cpp)
+add_lumina_widget_example(lumina_example_sortablelist sortablelist_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/SortableList.cpp)
+add_lumina_widget_example(lumina_example_alert alert_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Alert.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_combobox combobox_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Combobox.cpp)
+add_lumina_widget_example(lumina_example_responsive responsive_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/layouts/Responsive.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Button.cpp)
+add_lumina_widget_example(lumina_example_server_stats server_stats_example.cpp
+    ${CMAKE_SOURCE_DIR}/src/layouts/Card.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Table.cpp)
 add_lumina_widget_example(lumina_example_textarea textarea_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextArea.cpp)
 add_lumina_widget_example(lumina_example_textinput textinput_example.cpp
@@ -210,6 +231,10 @@ add_lumina_widget_example(lumina_example_gallery gallery_example.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Switch.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Table.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Tabs.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/TagInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/SortableList.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Alert.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Combobox.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextArea.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/TextInput.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Timeline.cpp

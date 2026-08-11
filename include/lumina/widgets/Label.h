@@ -11,9 +11,8 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // Plain text display -- formalizes the pattern used ad hoc for
-    // #click-count/#counter/item text into a real widget. Renders to a
-    // <span>. No events; if it needs to be clickable, that's Button's job.
+    // Plain text display. Renders to a <span>. No events -- if it needs
+    // to be clickable, use Button instead.
     class Label {
         public:
             Label(std::string id, std::string text);

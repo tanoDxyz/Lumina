@@ -8,16 +8,11 @@
 #include <string>
 
 namespace lumina::style {
-    // A CSS length value for Style::width/height -- covers the handful of
-    // forms Lumina's widgets are expected to need: a fixed pixel size, a
-    // percentage of the containing block, or the CSS default (`auto`,
-    // meaning "don't constrain it -- let content or the flex context
-    // decide," the same thing leaving width/height unset entirely already
-    // does; explicit auto only matters when overriding a value a caller
-    // set earlier). Deliberately not a general CSS <length-percentage> --
-    // no vw/vh/em/calc()/... -- Style::rawCss remains the escape hatch
-    // for anything beyond these three, the same role it plays everywhere
-    // else in Style (see its own doc comment on rawCss).
+    // A CSS length value for Style::width/height: a fixed pixel size, a
+    // percentage, or `auto` (explicit auto only matters when overriding a
+    // value set earlier; leaving width/height unset does the same thing
+    // otherwise). Not a general CSS <length-percentage> -- no vw/vh/em/
+    // calc(); use Style::rawCss for anything beyond these three.
     class Length {
         public:
             static Length px(float value) { return Length(Unit::Px, value); }

@@ -22,10 +22,9 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Table::build() const {
-        // "currentColor" picks up whatever text color the table resolves
-        // to (inherited, or set via style().textColor) without Table
-        // needing a Theme dependency of its own -- Button/Picker/Row/
-        // Column don't depend on Theme either, only main.cpp does.
+        // "currentColor" picks up the table's resolved text color
+        // (inherited, or set via style().textColor) without needing a
+        // Theme dependency.
         std::string headHtml = "<thead><tr>";
         for (const auto& column : columns) {
             headHtml += "<th style=\"text-align:left;padding:4px 8px;"
@@ -34,11 +33,9 @@ namespace lumina::widgets {
         }
         headHtml += "</tr></thead>";
 
-        // Each row is its own VNode, keyed by `id + "-row-" + rowId`, and a
-        // child of `tbody` -- this is what lets diffTrees add/remove/
-        // replace one row without touching the rest of the table, exactly
-        // the same mechanism main.cpp's item list already proved out for
-        // Column children.
+        // Each row is its own VNode, keyed by `id + "-row-" + rowId` and
+        // a child of `tbody` -- lets diffTrees add/remove/replace one row
+        // without touching the rest of the table.
         const std::string tbodyId = id + "-tbody";
         std::string bodyHtml = "<tbody id=\"" + tbodyId + "\">";
         lumina::core::VNode tbody(tbodyId, {});

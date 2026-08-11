@@ -1,125 +1,92 @@
 // The widget gallery: every one of Lumina's widgets, wired to real
-// server-side State<T>, in a single running app. Unlike every other file in
-// examples/ (see examples/README.md), this one does NOT offer a
-// `--style=dsl|explicit` choice -- it's not a side-by-side style
-// comparison, it's the "kitchen sink" capstone that answers "what does a
-// real page built from this catalog actually look like."
+// server-side State<T>, in a single running app. Unlike the other files in
+// examples/, this one has no `--style=dsl|explicit` flag -- it's the
+// "kitchen sink" capstone showing a real page built from this catalog, not
+// a style comparison.
 //
-// Deliberately modular, not one giant render function: runGallery() at the
-// bottom is the *only* thing that loads config, owns State<T>/long-lived
-// widgets, constructs the Server, and runs it -- it never builds a single
-// widget itself. Everything visible is built by a small buildXyz() function
-// per section (buildThemeCard, buildProfileCard, ...), each taking one
-// GalleryContext (see its own doc comment) and returning a plain
-// lumina::core::VNode, with buildGalleryUi() as the one function that calls
-// all of them and assembles the result. This keeps each section
-// independently readable (and, if this ever grew test coverage, independently
-// testable) instead of one 700-line lambda.
+// Deliberately modular: runGallery() at the bottom is the only thing that
+// loads config, owns State<T>/long-lived widgets, constructs the Server,
+// and runs it -- it never builds a widget itself. Everything visible comes
+// from a small buildXyz() function per section, each taking one
+// GalleryContext and returning a VNode, with buildGalleryUi() calling all
+// of them and assembling the result.
 //
-// Every buildXyz() function is free to use the Builder DSL (bare
-// `Widget(...)` statements auto-attaching to their enclosing Row/Column/Card,
-// see lumina/core/Builder.h) for its *own* children -- that's the style used
-// throughout below, since it reads best once a tree gets this deep. But each
-// function still builds its own top-level Card/Row as a *named* local and
-// returns `.build()` explicitly, rather than letting it auto-register via
-// its own destructor: buildGalleryUi() calls these functions from *outside*
-// any active builder scope (it assembles their results the traditional
-// `.addChild()` way, on purpose -- see its own doc comment), so there is
-// nothing for that destructor to double-register into, the same
-// double-registration hazard LiveChart-composing-Chart and
-// LogPanel-composing-ListView already hit elsewhere in this catalog (see
-// Chart.h's/ListView.h's own `detail::` doc comments). A handful of widgets
-// that build up their contents in a variable-length loop (Tree, Timeline,
-// Table, Breadcrumb) use a named local *inside* their own function too, each
-// wrapped in its own small `{ }` scope positioned exactly where it should
-// register within that function's own DSL body -- see the comments at each
-// of those sites for why.
+// Each buildXyz() function uses the Builder DSL for its own children, but
+// builds its own top-level Card/Row as a named local and returns
+// `.build()` explicitly rather than letting it auto-register: these
+// functions are called from outside any active builder scope, so there's
+// nothing for that destructor to double-register into. Widgets that build
+// contents in a variable-length loop (Tree, Timeline, Table, Breadcrumb)
+// use a named local wrapped in its own `{ }` scope for the same reason.
 //
 // Structure, top to bottom:
-//   - A "Theme" Card: a RadioGroup switching the whole page between two
-//     Theme instances (dark, the default, and light) -- every other
-//     widget below reads its colors from whichever one is currently
-//     active, so this is the one control that visibly restyles the
-//     entire rest of the page, not just its own card.
-//   - Header: a click counter (Button, wrapped in a Tooltip, plus Label)
-//     and a mode Picker.
-//   - A "GlowButton" Card: a custom widget built without touching
-//     Button.h/Button.cpp at all (see GlowButton.h's own top comment) --
-//     a click toggles its pulse animation.
-//   - Item list: Buttons that add/remove Labels from a Column -- the one
-//     part of this demo that actually exercises AddChildOp/RemoveChildOp,
-//     since everything else here only ever changes an existing node's own
-//     text/style/value, never the *shape* of the tree.
+//   - Theme Card: a RadioGroup switching the whole page between a dark
+//     and a light Theme -- every widget below reads its colors from
+//     whichever is active, so this restyles the entire page.
+//   - Header: a click counter (Button + Tooltip + Label) and a mode Picker.
+//   - GlowButton Card: a custom widget built without touching Button.h at
+//     all -- a click toggles its pulse animation.
+//   - Item list: Buttons that add/remove Labels from a Column -- the only
+//     part of this demo exercising AddChildOp/RemoveChildOp; everything
+//     else here only changes an existing node's text/style/value.
 //   - A live connections Table.
-//   - A "Profile" Card: Avatar, TextInput, Checkbox, Switch, Slider,
-//     ProgressBar (tracking the same value as the slider), Divider,
-//     RadioGroup, Badge, Spinner, removable Chips, NumberInput, a
+//   - Profile Card: Avatar, TextInput, Checkbox, Switch, Slider,
+//     ProgressBar (tracking the slider), Divider, RadioGroup, Badge,
+//     Spinner, removable Chips, NumberInput, a
 //     DatePicker/TimePicker/ColorPicker row, and TextArea.
-//   - An "Advanced" Card: Tabs, Expansion, a Dialog (opened via a Button;
-//     see its own construction below for why it's only added to the tree
-//     at all while open), and a Menu.
-//   - A "Links" row: two Image widgets and two Link widgets.
-//   - A "Charts" Card: a Line and a Bar Chart over the same dataset,
-//     both plain SVG generated server-side (see Chart.h) and fed from
-//     the same `items` State the item list above uses, so adding or
-//     removing an item redraws them through the ordinary diff/patch
-//     path -- there is nothing chart-specific in the client at all.
+//   - Advanced Card: Tabs, Expansion, a Dialog (only added to the tree
+//     while open), and a Menu.
+//   - Links row: two Image widgets and two Link widgets.
+//   - Charts Card: a Line and a Bar Chart over the same dataset, both
+//     plain server-side SVG (see Chart.h), fed from the same `items`
+//     State the item list above uses, so adding/removing an item redraws
+//     both through the ordinary diff/patch path.
 //   - A virtualized ListView over 200 rows.
-//   - A "Tree" Card: a small file browser -- expand/collapse folders,
-//     check files, select one -- all state living in FormState, same
-//     "caller owns the data" shape every widget on this page already
-//     follows (see Tree.h's own top comment).
-//   - A "Stepper" Card: a 4-step checkout wizard with Back/Next buttons,
-//     plus click-to-jump-back on any already-Done step.
-//   - A "Meters" Card: a Gauge tracking the same volume value the Profile
-//     card's own Slider/ProgressBar track, next to a click-to-set Rating.
-//   - A "Knob" Card: a rotary input built on the pointer-drag primitive
-//     (see Knob.h's own top comment and www/index.html's own doc comment
-//     on data-lumina-drag) -- click and drag to set its value.
-//   - A "Breadcrumb" Card: a growable path trail with "Go deeper"/"Go to
-//     root" buttons, so its truncation past maxVisible actually kicks in.
-//   - A "Calendar" Card: a month grid on the server's own current month,
-//     with prev/next navigation and click-to-select.
-//   - An "Autocomplete" Card: a live-filtered search over this catalog's
-//     own widget names, built on the live `input` event primitive (see
-//     Autocomplete.h's own top comment) rather than TextInput's "change".
-//   - A "Timeline" Card: a deploy-activity feed that grows one click at a
-//     time ("Add Deploy Event"), alternating theme colors per entry to
-//     prove Timeline themes too (see Entry::color's own doc comment).
-//   - A "FileUpload" Card: a native file picker reporting through a real
-//     HTTP POST (see FileUpload.h's own top comment and
-//     Server::onUpload()'s own doc comment) rather than the WebSocket
-//     patch pipeline every other widget on this page uses.
-//   - A "LiveChart" Card and a "LogPanel" Card: the one part of this page
-//     driven by a timer instead of user interaction. `metrics`/`log` are
-//     long-lived objects owned by runGallery() itself (see GalleryContext's
-//     own doc comment), not rebuilt fresh from State<T> like everything
-//     else on this page -- see LiveChart.h's/LogPanel.h's own doc comments
-//     for why. Server::runEvery() (see its own doc comment in Server.hpp)
-//     drives both from one shared 700ms tick.
-//   - A NotificationCenter overlay (position:fixed, so it has no fixed
-//     spot in this list): toasts pushed by real actions elsewhere on this
-//     page (adding/removing an item, switching theme) rather than its own
-//     dedicated demo buttons, auto-dismissed via a second
-//     Server::runEvery() registration driving its shared sweep.
+//   - Tree Card: a small file browser (expand/collapse, check, select),
+//     all state living in FormState the same way every widget here does.
+//   - Stepper Card: a 4-step checkout wizard with Back/Next, plus
+//     click-to-jump-back on any already-Done step.
+//   - Meters Card: a Gauge tracking the Profile card's own volume value,
+//     next to a click-to-set Rating.
+//   - Knob Card: a rotary input built on the pointer-drag primitive (see
+//     Knob.h) -- click and drag to set its value.
+//   - Splitter Card: draggable/resizable panes, each holding a real
+//     interactive widget of its own.
+//   - Breadcrumb Card: a growable path trail with "Go deeper"/"Go to
+//     root" buttons, exercising truncation past maxVisible.
+//   - Calendar Card: a month grid on the server's current month, with
+//     prev/next navigation and click-to-select.
+//   - Autocomplete Card: live-filtered search over this catalog's own
+//     widget names, built on the live `input` event rather than "change".
+//   - TagInput Card: a trailing comma commits the draft as a new tag.
+//   - SortableList Card: drag to reorder items.
+//   - Alert Card: a persistent, dismissible warning message.
+//   - Combobox Card: TextInput + Menu, accepting free text the option
+//     list doesn't constrain.
+//   - Timeline Card: a deploy-activity feed that grows one click at a
+//     time, alternating theme colors per entry.
+//   - FileUpload Card: a native file picker reporting through a real HTTP
+//     POST (see FileUpload.h and Server::onUpload()) rather than the
+//     WebSocket patch pipeline every other widget here uses.
+//   - LiveChart Card and LogPanel Card: the one part of this page driven
+//     by a timer instead of user interaction. `metrics`/`log` are
+//     long-lived objects owned by runGallery() itself, not rebuilt fresh
+//     from State<T> like everything else here -- see LiveChart.h's/
+//     LogPanel.h's own doc comments for why. One shared
+//     Server::runEvery() tick drives both.
+//   - A NotificationCenter overlay (position:fixed): toasts pushed by
+//     real actions elsewhere on the page (adding/removing an item,
+//     switching theme), auto-dismissed via its own runEvery() sweep.
 //
-// Every interactive widget's handler is registered right at its own
-// construction site via `.onClick()`/`.onChange()` (see
-// lumina/core/EventBinding.h), not through a separate
-// `server.events().on(id, eventName, ...)` call elsewhere in the file --
-// with two deliberate exceptions, both wired the older way in
-// runGallery() below: ListView has no `.onClick()`/`.onChange()`
-// convenience at all (its scroll position is reported as a plain "scroll"
-// event), and the removable Chips share one "profile-tags" target via
-// setRemoveTarget() rather than each reporting on its own id, so the
-// handler for it can't live on any one chip's own `.onClick()` -- see
-// Chip.h's own doc comment on setRemoveTarget() for why.
+// Every interactive widget's handler is registered at its own construction
+// site via `.onClick()`/`.onChange()`, except two wired the older way in
+// runGallery(): ListView (no such convenience -- scroll position is a
+// plain "scroll" event) and the removable Chips (share one "profile-tags"
+// target via setRemoveTarget() rather than each reporting its own id).
 //
-// buildGalleryUi() runs fresh on every render (see State<T>'s own doc
-// comment for why that's the model everywhere in Lumina), so every one of
-// those `.onClick()`/`.onChange()` calls re-registers its handler every
-// single render -- harmless, since re-registering the same (id, eventName)
-// just replaces the handler with an identical one (see EventRouter::on()).
+// buildGalleryUi() runs fresh on every render, so every handler
+// re-registers each time -- harmless, since it just replaces the handler
+// with an identical one.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Card.h"
@@ -128,6 +95,7 @@
 #include "lumina/net/Server.hpp"
 #include "lumina/style/Presets.h"
 #include "lumina/style/Theme.h"
+#include "lumina/widgets/Alert.h"
 #include "lumina/widgets/Autocomplete.h"
 #include "lumina/widgets/Avatar.h"
 #include "lumina/widgets/Badge.h"
@@ -138,6 +106,7 @@
 #include "lumina/widgets/Chart.h"
 #include "lumina/widgets/Chip.h"
 #include "lumina/widgets/ColorPicker.h"
+#include "lumina/widgets/Combobox.h"
 #include "lumina/widgets/DatePicker.h"
 #include "lumina/widgets/Dialog.h"
 #include "lumina/widgets/Divider.h"
@@ -160,12 +129,14 @@
 #include "lumina/widgets/RadioGroup.h"
 #include "lumina/widgets/Rating.h"
 #include "lumina/widgets/Slider.h"
+#include "lumina/widgets/SortableList.h"
 #include "lumina/widgets/Spinner.h"
 #include "lumina/widgets/Splitter.h"
 #include "lumina/widgets/Stepper.h"
 #include "lumina/widgets/Switch.h"
 #include "lumina/widgets/Table.h"
 #include "lumina/widgets/Tabs.h"
+#include "lumina/widgets/TagInput.h"
 #include "lumina/widgets/TextArea.h"
 #include "lumina/widgets/TextInput.h"
 #include "lumina/widgets/Timeline.h"
@@ -177,10 +148,14 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <iostream>
+#include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -198,10 +173,8 @@ using lumina::style::EdgeInsets;
 using lumina::style::Style;
 
 namespace {
-    // Everything the "Profile" and "Advanced" cards hold, bundled into one
-    // struct driven by one State<FormState> -- these fields genuinely
-    // belong together as "misc demo UI state," the same reasoning
-    // main.cpp's own retired demo used for the identical struct.
+    // All the misc UI state for this page's cards, bundled into one
+    // struct driven by a single State<FormState>.
     struct FormState {
         std::string name;
         bool subscribed = false;
@@ -216,99 +189,94 @@ namespace {
         std::string activeTab = "tab1";
         bool actionsMenuOpen = false;
         std::string lastAction;
-        // Pickers demo: DatePicker/TimePicker/ColorPicker, each storing
-        // its native <input> value format directly (see each widget's own
-        // header for why -- "YYYY-MM-DD", "HH:MM", "#rrggbb") rather than
-        // a parsed C++ date/time/color type, same "misc demo UI state"
-        // reasoning as themeName above.
+        // DatePicker/TimePicker/ColorPicker, each storing its native
+        // <input> value format directly ("YYYY-MM-DD", "HH:MM",
+        // "#rrggbb") rather than a parsed date/time/color type.
         std::string birthday = "2026-08-08";
         std::string alarmTime = "09:30";
         std::string accentColor = "#4c8dff";
         // Which of darkTheme/lightTheme (see runGallery() below) this
-        // page is currently rendered with -- part of FormState like
-        // everything else here, not a separate State<std::string>, for
-        // the same reason `plan`/`activeTab` are: it's one more piece of
-        // "misc demo UI state" a render needs to read, not a field that
-        // benefits from its own independent subscription.
+        // page currently renders with.
         std::string themeName = "dark";
 
-        // Tree demo: which folders are expanded, which files are
-        // checked, and which node was last clicked -- same "misc demo UI
-        // state" reasoning as everything else in this struct. "src"
-        // starts expanded so the tree isn't fully collapsed on first
-        // load.
+        // Tree demo: expanded folders, checked files, last-clicked node.
+        // "src" starts expanded so the tree isn't fully collapsed on
+        // first load.
         std::set<std::string> treeExpandedIds = {"src"};
         std::set<std::string> treeCheckedIds;
         std::string treeSelectedId;
 
-        // Stepper demo: linear position in its own 4-step flow, entirely
-        // independent of everything else on this page.
+        // Stepper demo: current step id in its own 4-step flow.
         std::string stepperCurrentStepId = "account";
 
-        // Timeline demo: the growing event feed plus a counter used only
-        // to pick the next synthetic deploy's text -- see deployFor()
-        // below. Seeded with one entry so the card isn't empty on first
-        // load.
+        // Timeline demo: the growing event feed plus a counter used to
+        // pick the next synthetic deploy's text (see deployFor() below).
+        // Seeded with one entry so the card isn't empty on first load.
         std::vector<lumina::widgets::Timeline::Entry> timelineEntries = {
             {.id = "e0", .title = "api deployed 2.2.0", .timestamp = "3 days ago",
              .description = "Initial rollout"},
         };
         std::uint64_t timelineDeployCount = 1;
 
-        // Rating demo: a simple click-to-set star value, independent of
-        // everything else on this page -- same "misc demo UI state"
-        // reasoning as everything else in this struct.
+        // Rating demo: click-to-set star value.
         int rating = 0;
 
-        // Breadcrumb demo: same "Go deeper"/"Go to root" shape
-        // breadcrumb_example.cpp uses on its own -- see that file for the
-        // from-scratch reference this mirrors.
+        // Breadcrumb demo: current trail depth.
         int breadcrumbDepth = 1;
 
-        // Calendar demo: which month is displayed, plus any date the
-        // visitor has clicked. The 0/0 defaults here are never actually
-        // seen -- runGallery() overrides both to the server's real
-        // current month in its own initial FormState construction below
-        // (see Calendar.h's own doc comment on why this widget never
-        // assumes "today" on its own).
+        // Calendar demo: displayed month plus any clicked date. The 0/0
+        // defaults are never actually seen -- runGallery() overrides
+        // both to the server's real current month when it builds the
+        // initial FormState.
         int calendarYear = 0;
         int calendarMonth = 0;
         std::string calendarSelectedDate;
 
-        // GlowButton demo: whether the pulse animation is currently on --
-        // same "misc demo UI state" reasoning as everything else here.
+        // GlowButton demo: whether the pulse animation is on.
         bool glowPulsing = false;
 
-        // Knob demo: a click-and-drag rotary value, independent of
-        // everything else on this page.
+        // Knob demo: click-and-drag rotary value.
         double knobValue = 50.0;
 
-        // Autocomplete demo: the live query plus whether the dropdown
-        // should be open -- same shape autocomplete_example.cpp uses on
-        // its own (see its own SearchState for why these are two fields,
-        // not one derived from the other).
+        // Autocomplete demo: live query plus whether the dropdown is
+        // open (two fields, not one derived from the other).
         std::string searchQuery;
         bool searchShowSuggestions = false;
 
-        // FileUpload demo: status line under the picker, updated once an
-        // upload completes -- see runGallery()'s own server.onUpload()
-        // registration.
+        // FileUpload demo: status line, updated once an upload completes
+        // (see runGallery()'s server.onUpload() registration).
         std::string uploadStatus = "No file selected";
 
-        // Splitter demo: the split ratio, plus independent state for the
-        // real widget living in each pane (a click counter on the left,
-        // a slider on the right) -- own fields, not a reuse of the
-        // header's own clickCount/the Profile card's own volume, so
-        // clicking/dragging inside the splitter's own panes doesn't
-        // cross-talk with unrelated parts of this page.
+        // Splitter demo: split ratio, plus independent state for the
+        // widget in each pane (click counter on the left, slider on the
+        // right) so interacting there doesn't cross-talk with the
+        // header's clickCount or the Profile card's volume.
         double splitterRatio = 0.5;
         int splitterClicks = 0;
         double splitterSliderValue = 50.0;
+
+        // TagInput demo: committed tags plus the draft field's live text
+        // -- a trailing comma commits the draft as a new tag, handled by
+        // this file, not the widget.
+        std::vector<std::string> tagInputTags = {"C++", "Rust"};
+        std::string tagInputDraft;
+
+        // SortableList demo: item order plus which slot a drag is
+        // currently hovering over.
+        std::vector<std::string> sortableItems = {"Design", "Build", "Test", "Ship"};
+        std::optional<std::size_t> sortableDraggingIndex;
+        std::optional<std::size_t> sortableDragOverIndex;
+
+        // Alert demo: whether the dismissible warning is shown.
+        bool alertVisible = true;
+
+        // Combobox demo: committed value plus whether the dropdown is
+        // open -- the value isn't required to be one of the options.
+        std::string comboboxValue = "Basic";
+        bool comboboxOpen = false;
     };
 
     // --- Tree demo data --------------------------------------------------
-    // Same small file-tree shape tree_example.cpp uses on its own --
-    // see that file for the from-scratch reference this mirrors.
     Tree::Node makeFolder(std::string id, std::string label, const std::set<std::string>& expandedIds,
                            std::vector<Tree::Node> children) {
         const bool expanded = expandedIds.contains(id);
@@ -343,8 +311,6 @@ namespace {
     }
 
     // --- Timeline demo data ------------------------------------------------
-    // Same small fixed pool timeline_example.cpp uses on its own -- see
-    // that file for the from-scratch reference this mirrors.
     struct SyntheticDeploy {
         const char* service;
         const char* version;
@@ -359,8 +325,6 @@ namespace {
     }
 
     // --- Breadcrumb demo data --------------------------------------------
-    // Same fixed pool breadcrumb_example.cpp uses on its own -- see that
-    // file for the from-scratch reference this mirrors.
     const std::string& breadcrumbFolderAt(std::size_t depth) {
         static const std::string pool[] = {"src", "widgets", "detail", "tests", "examples", "docs"};
         return pool[depth % (sizeof(pool) / sizeof(pool[0]))];
@@ -458,14 +422,9 @@ namespace {
     }
 
     // A second Theme, picked by the "theme-picker" RadioGroup below --
-    // proves theming is actually runtime-switchable, not just a fixed set
-    // of colors read once at startup: the whole gallery tree rebuilds and
-    // re-diffs against whichever of runGallery()'s two Theme instances
-    // FormState::themeName currently names. Tuned as its own palette
-    // rather than derived from darkTheme, since a straight color inversion
-    // tends to produce washed-out, low-contrast results -- see each
-    // field's value below for the light-mode-appropriate equivalent of
-    // darkTheme's own semantic colors.
+    // proves theming is runtime-switchable, not a fixed set of colors read
+    // once at startup. Tuned as its own palette rather than derived from
+    // darkTheme, since a straight color inversion tends to look washed out.
     lumina::style::Theme makeLightTheme() {
         lumina::style::Theme t;
         t.background = lumina::style::Color::rgb(0xf4, 0xf3, 0xf0);
@@ -481,49 +440,31 @@ namespace {
         return t;
     }
 
-    // Applies this gallery's shared themed-card look (surface background,
-    // border, primary text) onto `style` IN PLACE -- deliberately mutates
-    // three specific fields rather than replacing the whole Style object
-    // (`style() = someStyle`). That distinction matters here specifically
-    // because Card's own constructor (see Card.cpp) bakes in sensible
-    // padding/cornerRadius/gap defaults as a starting point -- a wholesale
-    // assignment would silently wipe those out from under every card
-    // using this helper, which is exactly what shipped here once already
-    // (every themed card rendered with no padding at all, its contents
-    // jammed together with no breathing room, until caught in the
-    // browser). Mutating specific fields, the same way the original
-    // explicit-style version of this file always did it, leaves whatever
-    // else the widget already had alone.
+    // Applies this gallery's shared themed-card look onto `style` IN
+    // PLACE -- mutates three specific fields rather than replacing the
+    // whole Style object, since Card's own constructor bakes in sensible
+    // padding/cornerRadius/gap defaults a wholesale assignment would wipe
+    // out (this shipped as a real bug once: every themed card rendered
+    // with no padding at all).
     void applyPanelStyle(Style& style, const lumina::style::Theme& theme) {
         style.background = theme.surface;
         style.border = Border{1.0f, theme.borderColor};
         style.textColor = theme.text;
     }
 
-    // Bundles everything a per-section buildXyz() function below might
-    // need, so each one takes a single parameter instead of a long, ad
-    // hoc list that grows every time a new section needs one more piece
-    // of shared state. Constructed fresh in buildUi() on every render
-    // (see runGallery()'s own buildUi lambda) and passed by const
-    // reference into every buildXyz() function for reading.
+    // Bundles everything a per-section buildXyz() function might need, so
+    // each takes one parameter instead of a growing ad hoc list.
+    // Constructed fresh in buildUi() every render, passed by const
+    // reference for reading.
     //
-    // Also safe to capture *by value* in a stored event-handler lambda
-    // (several buildXyz() functions below do exactly that --
-    // `[ctx](const std::string& value) { ... }`), which is not generally
-    // true of a struct built fresh per render: every field here except
-    // `form_` and `connections` is bound to an object with the whole
-    // server *process's* lifetime (`form`/`clickCount`/`items`/
-    // `nextItemId`/`toasts`/`metrics`/`log`/`stepperSteps`/`today` are
-    // all declared once in runGallery()'s own outer scope, never
-    // per-render), so copying this struct just copies a handful of
-    // references to those same long-lived objects -- cheap, and always
-    // valid even from a handler invoked many renders later. `form_`
-    // (this render's own `form.get()` snapshot) and `connections` (this
-    // render's own connection list) are the two exceptions: nothing
-    // below ever reads either one from inside a *stored* handler, only
-    // during the synchronous construction that builds this render's own
-    // tree -- every handler here calls `.update()`/`.set()` on a
-    // long-lived State<T> instead, never a stale snapshot.
+    // Also safe to capture *by value* in a stored event-handler lambda:
+    // every field except `form_`/`connections` is bound to an object with
+    // the whole process's lifetime, so copying this struct just copies
+    // references to those long-lived objects. `form_` (this render's own
+    // snapshot) and `connections` are the two exceptions -- nothing below
+    // reads either from inside a stored handler, only during this
+    // render's own synchronous construction; handlers call
+    // `.update()`/`.set()` on the long-lived State<T> instead.
     struct GalleryContext {
         const lumina::style::Theme& theme;
         const FormState& form_;
@@ -565,25 +506,12 @@ namespace {
 
     // --- Header: click counter + mode picker ----------------------------
     lumina::core::VNode buildHeaderRow(const GalleryContext& ctx) {
-        // Built *before* the Row below opens its own builder scope, and
-        // explicitly `.build()`-ed into a plain VNode here too -- not
-        // because Tooltip needs that (see its own top comment: it has no
-        // destructor-based auto-registration at all, it just wraps an
-        // already-built VNode and hands back a new one), but because
-        // `incrementButton` itself does, being a real widget like any
-        // other. Declaring it inside the Row's own body lambda (even
-        // wrapped in a `{ }` block) would still destroy it *while that
-        // Row is active as the current builder scope*, so its own
-        // destructor would register the raw, un-wrapped button as a
-        // *second*, duplicate child alongside the explicit
-        // registerWithCurrentParent() call below -- exactly the kind of
-        // double-registration bug this file's own top comment warns
-        // about elsewhere, just triggered by Tooltip's different shape
-        // instead of a long-lived object. Building it out here instead
-        // means its eventual destruction happens after the Row has
-        // already finished being "current parent," making that
-        // destructor's own registration attempt the safe no-op every
-        // other buildXyz() function in this file already relies on.
+        // Built before the Row below opens its own builder scope --
+        // `incrementButton` is a real widget with an auto-registering
+        // destructor, so declaring it inside the Row's own body (even in
+        // a `{ }` block) would register the raw, unwrapped button as a
+        // second child alongside the explicit registerWithCurrentParent()
+        // call below.
         Button incrementButton("inc-btn", "Increment");
         incrementButton.style() = lumina::style::presets::control(ctx.theme);
         incrementButton.onClick([ctx](const std::string&) {
@@ -638,15 +566,10 @@ namespace {
         Row itemControls(RowProps{.id = "item-controls", .gap = 12}, [&] {
             Button("add-item-btn", "Add Item")
                 .onClick([ctx](const std::string&) {
-                    // toasts.push() *before* items.update(): update()'s
-                    // own State<T> subscriber re-renders synchronously
-                    // (see renderOn() below), so whichever of these runs
-                    // second is what the very next render actually
-                    // reflects -- pushing first means the toast is
-                    // already there by the time that render happens,
-                    // instead of only showing up on whatever render (the
-                    // next LiveChart/LogPanel tick, at most 700ms later)
-                    // happens to come after it.
+                    // Pushed before items.update(): update()'s own
+                    // subscriber re-renders synchronously, so pushing
+                    // first means the toast is already there for that
+                    // render instead of only showing up on the next one.
                     ctx.toasts.push("Item added.", NotificationCenter::Level::Success);
                     ctx.items.update([&ctx](std::vector<std::string> current) {
                         current.push_back("Item " + std::to_string(ctx.nextItemId++));
@@ -777,13 +700,10 @@ namespace {
             }).style().alignItems = Align::Center;
 
             // Removable Chips: one shared target ("profile-tags") covers
-            // however many tags currently exist -- see
-            // Chip::setRemoveTarget's own doc comment. Each Chip is still
-            // a bare temporary despite the loop: nothing accumulates
-            // across iterations here (unlike Tree/Timeline/Table), so
-            // every iteration's Chip registers immediately at its own
-            // statement's end, in correct loop order, with no named
-            // local needed.
+            // however many tags exist. Each Chip is still a bare
+            // temporary despite the loop -- nothing accumulates across
+            // iterations here (unlike Tree/Timeline/Table), so no named
+            // local is needed.
             Row(RowProps{.id = "tags-row", .gap = 6}, [&] {
                 for (const auto& tag : ctx.form_.tags) {
                     Chip tagChip("tag-chip-" + tag, tag, /*removable=*/true);
@@ -956,13 +876,11 @@ namespace {
     }
 
     // --- Charts: one dataset, two views -----------------------------------
-    // Plain SVG generated server-side, no client-side charting library --
-    // see Chart.h's own doc comment for why. Fed from the same `items`
-    // State the item list above uses, so adding/removing an item visibly
-    // redraws both charts through the ordinary diff/patch path, with
-    // nothing chart-specific anywhere in the client. Series colors come
-    // from `theme` rather than Chart's own built-in palette, to show that
-    // charts theme like every other widget here.
+    // Plain SVG generated server-side, fed from the same `items` State the
+    // item list above uses, so adding/removing an item redraws both
+    // charts through the ordinary diff/patch path. Series colors come
+    // from `theme`, not Chart's own built-in palette, to show charts theme
+    // like every other widget here.
     lumina::core::VNode buildChartCard(const GalleryContext& ctx) {
         Card chartCard(CardProps{.id = "chart-card"}, [&] {
             Label("chart-label", "Charts (SVG, rendered server-side)").style().textColor = ctx.theme.textMuted;
@@ -1185,18 +1103,12 @@ namespace {
     }
 
     // --- Splitter: draggable/resizable panes -----------------------------
-    // A real, ordinary interactive widget in each pane (a Button+Label
-    // counter on the left, a Slider+Label on the right) -- proves panes
-    // hold actual widget trees, not placeholder content, and that they
-    // keep working live as the pane around them resizes. Own state
+    // A real interactive widget in each pane (Button+Label counter on the
+    // left, Slider+Label on the right) proves panes hold actual widget
+    // trees that keep working as the pane resizes. Own state
     // (splitterClicks/splitterSliderValue), not a reuse of the header's
-    // own clickCount/the Profile card's own volume, so interacting here
-    // doesn't cross-talk with unrelated parts of this page. See
-    // splitter_example.cpp for the standalone, from-scratch reference
-    // this mirrors -- including the same "build pane content *before*
-    // opening the Card's own builder scope" precaution both
-    // buildSplitterCounterPane()/buildSplitterSliderPane() need, for the
-    // same reason.
+    // clickCount/Profile card's volume, so interacting here doesn't
+    // cross-talk with the rest of the page.
     constexpr float kGallerySplitterWidth = 420.0f;
     constexpr float kGallerySplitterHeight = 160.0f;
 
@@ -1406,6 +1318,177 @@ namespace {
         return searchCard.build();
     }
 
+    // --- TagInput: the live `input` event primitive's second widget --------
+    // Comma commits the draft as a new tag, entirely this file's own
+    // onInput() handler doing that -- see TagInput.h's own top comment
+    // for why, and for the client-side data-lumina-clear-on primitive
+    // this widget needed that Autocomplete never did.
+    lumina::core::VNode buildTagInputCard(const GalleryContext& ctx) {
+        Card tagCard(CardProps{.id = "taginput-card"}, [&] {
+            Label("taginput-label", std::format("{} tag(s)", ctx.form_.tagInputTags.size()))
+                .style().textColor = ctx.theme.textMuted;
+
+            TagInput("gallery-tags", ctx.form_.tagInputTags, ctx.form_.tagInputDraft, "Add a skill, then a comma...")
+                .onInput([ctx](const std::string& value) {
+                    if (!value.empty() && value.back() == ',') {
+                        std::string tag = value.substr(0, value.size() - 1);
+                        while (!tag.empty() && tag.front() == ' ') tag.erase(tag.begin());
+                        while (!tag.empty() && tag.back() == ' ') tag.pop_back();
+                        ctx.form.update([&tag](FormState current) {
+                            if (!tag.empty()) current.tagInputTags.push_back(tag);
+                            current.tagInputDraft.clear();
+                            return current;
+                        });
+                    } else {
+                        ctx.form.update([&value](FormState current) {
+                            current.tagInputDraft = value;
+                            return current;
+                        });
+                    }
+                })
+                .onRemoveTag([ctx](const std::string& tag) {
+                    ctx.form.update([&tag](FormState current) {
+                        std::erase(current.tagInputTags, tag);
+                        return current;
+                    });
+                });
+        });
+        applyPanelStyle(tagCard.style(), ctx.theme);
+        return tagCard.build();
+    }
+
+    // --- SortableList: the pointer-drag primitive's second widget -----------
+    // See SortableList.h's own top comment for why each item gets its own
+    // drag target instead of sharing one, and sortablelist_example.cpp's
+    // own handleDrag() for why onItemDrag() is guarded on
+    // sortableDraggingIndex still being set -- a real bug this shipped
+    // with once already (a throttled "drag" arriving after an unthrottled
+    // "dragend" that already cleared this exact state resurrected a
+    // stale highlight).
+    constexpr float kGallerySortableItemHeight = 40.0f;
+
+    lumina::core::VNode buildSortableListCard(const GalleryContext& ctx) {
+        Card sortableCard(CardProps{.id = "sortablelist-card"}, [&] {
+            std::ostringstream order;
+            order << "Order: ";
+            for (std::size_t i = 0; i < ctx.form_.sortableItems.size(); ++i) {
+                if (i > 0) order << " -> ";
+                order << ctx.form_.sortableItems[i];
+            }
+            Label("sortablelist-label", order.str()).style().textColor = ctx.theme.textMuted;
+
+            SortableList list("gallery-sortable", ctx.form_.sortableItems, kGallerySortableItemHeight);
+            list.setDragOverIndex(ctx.form_.sortableDragOverIndex);
+            list.onItemDragStart([ctx](std::size_t index, const std::string&) {
+                ctx.form.update([index](FormState current) {
+                    current.sortableDraggingIndex = index;
+                    return current;
+                });
+            });
+            list.onItemDrag([ctx](std::size_t, const std::string& value) {
+                const auto commaPos = value.find(',');
+                const double y = std::stod(value.substr(commaPos + 1));
+                ctx.form.update([y](FormState current) {
+                    if (!current.sortableDraggingIndex.has_value()) return current;
+                    current.sortableDragOverIndex =
+                        SortableList::indexForPosition(y, kGallerySortableItemHeight, current.sortableItems.size());
+                    return current;
+                });
+            });
+            list.onItemDragEnd([ctx](std::size_t, const std::string& value) {
+                const auto commaPos = value.find(',');
+                const double y = std::stod(value.substr(commaPos + 1));
+                ctx.form.update([y](FormState current) {
+                    const std::size_t target =
+                        SortableList::indexForPosition(y, kGallerySortableItemHeight, current.sortableItems.size());
+                    if (current.sortableDraggingIndex.has_value() && *current.sortableDraggingIndex != target) {
+                        const std::string moved = current.sortableItems[*current.sortableDraggingIndex];
+                        current.sortableItems.erase(
+                            current.sortableItems.begin() + static_cast<long>(*current.sortableDraggingIndex));
+                        current.sortableItems.insert(current.sortableItems.begin() + static_cast<long>(target), moved);
+                    }
+                    current.sortableDraggingIndex.reset();
+                    current.sortableDragOverIndex.reset();
+                    return current;
+                });
+            });
+        });
+        applyPanelStyle(sortableCard.style(), ctx.theme);
+        return sortableCard.build();
+    }
+
+    // --- Alert: a persistent, dismissible contextual message ----------------
+    // Deliberately not NotificationCenter -- see Alert.h's own top
+    // comment. The Button is declared *before* the conditional Alert
+    // (not after, the way it visually reads) for the same DOM-append
+    // reasoning alert_example.cpp's own top comment explains: a removed-
+    // then-re-added child always comes back at the end of its parent's
+    // children, so putting the Alert last is what keeps a dismiss/reshow
+    // cycle from visibly reordering it past the Button.
+    lumina::core::VNode buildAlertCard(const GalleryContext& ctx) {
+        Card alertCard(CardProps{.id = "alert-card"}, [&] {
+            Label("alert-status-label", ctx.form_.alertVisible ? "Alert is showing" : "Alert dismissed")
+                .style().textColor = ctx.theme.textMuted;
+
+            Button("alert-reset-btn", "Show alert again").onClick([ctx](const std::string&) {
+                ctx.form.update([](FormState current) {
+                    current.alertVisible = true;
+                    return current;
+                });
+            });
+
+            if (ctx.form_.alertVisible) {
+                Alert("gallery-alert", "3 unsaved changes will be lost if you navigate away.", Alert::Level::Warn,
+                      true)
+                    .onDismiss([ctx](const std::string&) {
+                        ctx.form.update([](FormState current) {
+                            current.alertVisible = false;
+                            return current;
+                        });
+                    });
+            }
+        });
+        applyPanelStyle(alertCard.style(), ctx.theme);
+        return alertCard.build();
+    }
+
+    // --- Combobox: TextInput + Menu, not Autocomplete -----------------------
+    // See Combobox.h's own top comment for the distinction from
+    // Autocomplete above -- unfiltered fixed options behind a chevron
+    // toggle, plus a field that accepts free text the option list never
+    // constrains.
+    std::vector<std::string> galleryPlans() {
+        return {"Basic", "Pro", "Enterprise"};
+    }
+
+    lumina::core::VNode buildComboboxCard(const GalleryContext& ctx) {
+        Card comboCard(CardProps{.id = "combobox-card"}, [&] {
+            Label("combobox-label", "Plan: " + ctx.form_.comboboxValue).style().textColor = ctx.theme.textMuted;
+
+            Combobox("gallery-combobox", galleryPlans(), ctx.form_.comboboxValue, ctx.form_.comboboxOpen,
+                      "Choose a plan...")
+                .onChange([ctx](const std::string& value) {
+                    ctx.form.update([&value](FormState current) {
+                        current.comboboxValue = value;
+                        return current;
+                    });
+                })
+                .onMenuClick([ctx](const std::string& value) {
+                    ctx.form.update([&value](FormState current) {
+                        if (value.empty()) {
+                            current.comboboxOpen = !current.comboboxOpen;
+                        } else {
+                            current.comboboxValue = value;
+                            current.comboboxOpen = false;
+                        }
+                        return current;
+                    });
+                });
+        });
+        applyPanelStyle(comboCard.style(), ctx.theme);
+        return comboCard.build();
+    }
+
     // --- Timeline: deploy activity feed -------------------------------------
     // addEntry()'s own loop count grows with `form_.timelineEntries`, so
     // this needs a named local too, same reasoning as Tree/Table/
@@ -1447,16 +1530,19 @@ namespace {
         return timelineCard.build();
     }
 
-    // --- FileUpload: the HTTP upload primitive's first (and only) widget --
-    // See FileUpload.h's own top comment and Server::onUpload()'s own
-    // doc comment -- the one widget on this page that reports through a
-    // real HTTP POST rather than the WebSocket patch pipeline. Purely a
-    // display widget (no .onX() of its own); the actual bytes are wired
-    // via server.onUpload() in runGallery() below, not here. Unlike
-    // fileupload_example.cpp's own standalone demo, this one doesn't
-    // write the upload to disk -- just updates the status line -- to
-    // avoid leaving stray files behind in whatever directory the gallery
-    // happens to be run from.
+    // Scratch directory Server::onUpload() streams into below, cleaned up
+    // by the completion handler itself the moment each upload finishes --
+    // see buildFileUploadCard()'s own doc comment for why.
+    constexpr std::string_view kGalleryUploadScratchDir = "gallery_uploads_scratch";
+
+    // --- FileUpload: the HTTP upload primitive's only widget on this page --
+    // Reports through a real HTTP POST, not the WebSocket pipeline. Purely
+    // a display widget; the actual bytes are wired via server.onUpload()
+    // in runGallery(). Server::onUpload() streams every chunk to disk as
+    // it arrives, so unlike fileupload_example.cpp's own standalone demo,
+    // this one deletes the file from its scratch directory the moment the
+    // completion handler fires -- nothing lingers, just updates the status
+    // line.
     lumina::core::VNode buildFileUploadCard(const GalleryContext& ctx) {
         Card uploadCard(CardProps{.id = "upload-card"}, [&] {
             Label("upload-label", "Pick a file to upload:").style().textColor = ctx.theme.textMuted;
@@ -1516,14 +1602,11 @@ namespace {
     }
 
     // --- Assemble: the one function that calls every buildXyz() above -----
-    // Deliberately plain `.addChild()`, not its own DSL body -- every
-    // buildXyz() function above builds its own top-level Card/Row as a
-    // named local and returns `.build()` explicitly, relying on there
-    // being *no* active builder scope while it does so (see this file's
-    // own top comment for why: that's what keeps each one's own
-    // destructor-based auto-registration a safe no-op instead of a
-    // double registration). Opening a DSL scope here would break that
-    // assumption for every single section at once.
+    // Deliberately plain `.addChild()`, not its own DSL body: every
+    // buildXyz() above relies on there being no active builder scope
+    // while it runs, so its own destructor-based auto-registration stays
+    // a safe no-op. Opening a DSL scope here would break that for every
+    // section at once.
     lumina::core::VNode buildGalleryUi(const GalleryContext& ctx) {
         Column appRoot("app-root");
         appRoot.addChild(buildThemeCard(ctx));
@@ -1545,6 +1628,10 @@ namespace {
         appRoot.addChild(buildBreadcrumbCard(ctx));
         appRoot.addChild(buildCalendarCard(ctx));
         appRoot.addChild(buildAutocompleteCard(ctx));
+        appRoot.addChild(buildTagInputCard(ctx));
+        appRoot.addChild(buildSortableListCard(ctx));
+        appRoot.addChild(buildAlertCard(ctx));
+        appRoot.addChild(buildComboboxCard(ctx));
         appRoot.addChild(buildTimelineCard(ctx));
         appRoot.addChild(buildFileUploadCard(ctx));
         appRoot.addChild(buildMetricsCard(ctx));
@@ -1689,28 +1776,26 @@ namespace {
             }
         });
 
-        // FileUpload has no .onX() of its own -- receiving the actual
-        // uploaded bytes needs Server-level HTTP machinery no widget's
-        // own construction site reaches (see Server::onUpload()'s own
-        // doc comment), same "wired the older way" reasoning as
-        // profile-tags/big-list above. Unlike fileupload_example.cpp's
-        // own standalone demo, this one doesn't write to disk -- see
-        // buildFileUploadCard()'s own doc comment for why.
-        server.onUpload("gallery-upload", [&form](const std::string& filename, std::string data) {
-            form.update([&filename, &data](FormState current) {
-                current.uploadStatus = "Uploaded: " + filename + " (" + std::to_string(data.size()) + " bytes)";
-                return current;
+        // FileUpload has no .onX() of its own -- the actual bytes arrive
+        // through Server-level HTTP machinery (see Server::onUpload()),
+        // same as profile-tags/big-list above. Deletes the scratch file
+        // right after upload -- see buildFileUploadCard()'s comment.
+        server.onUpload(
+            "gallery-upload", kGalleryUploadScratchDir,
+            [&form](const std::string& filename, std::uintmax_t sizeBytes) {
+                form.update([&filename, sizeBytes](FormState current) {
+                    current.uploadStatus = "Uploaded: " + filename + " (" + std::to_string(sizeBytes) + " bytes)";
+                    return current;
+                });
+                std::error_code ec;
+                std::filesystem::remove(std::filesystem::path(kGalleryUploadScratchDir) / filename, ec);
             });
-        });
 
         // LiveChart/LogPanel: the one part of this page driven by a timer
-        // rather than user interaction -- see the `metrics`/`log`
-        // declarations above for why they're long-lived objects instead
-        // of State<T>-driven like everything else here. Sharing one
-        // Server::runEvery() registration for both (rather than one each)
-        // is just convenient given they want about the same cadence, not
-        // something runEvery() requires -- see its own doc comment for
-        // why each registration gets its own background thread regardless.
+        // rather than user interaction, which is why `metrics`/`log` are
+        // long-lived objects instead of State<T>-driven. One shared
+        // runEvery() registration for both, just for convenience -- each
+        // still gets its own background thread (see runEvery()'s doc).
         server.runEvery(std::chrono::milliseconds(700), [&] {
             ++liveTick;
             const double cpu = std::clamp(syntheticSample(liveTick, 0.0, 22.0, 45.0), 0.0, 100.0);
@@ -1724,10 +1809,8 @@ namespace {
         });
 
         // NotificationCenter: one shared, low-frequency sweep drives every
-        // toast's expiry -- see NotificationCenter.h's own top comment for
-        // why this beats a timer per toast. Only re-renders when the sweep
-        // actually removed something, same as notification_example.cpp's
-        // own standalone wiring.
+        // toast's expiry (see NotificationCenter.h). Only re-renders when
+        // the sweep actually removed something.
         server.runEvery(std::chrono::milliseconds(500), [&] {
             const std::size_t before = toasts.size();
             toasts.sweep();

@@ -19,20 +19,12 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Slider::build() const {
-        // --lumina-fill is a plain CSS custom property, not a real Style
-        // field -- exists purely for .lumina-slider's own stylesheet rule
-        // (see www/index.html) to read back via var(--lumina-fill, 0%), so
-        // an unstyled Slider's track visibly fills up to the current value
-        // instead of being a flat, uniformly-colored bar. Folded into the
-        // same combined `css` string (and the same setOwnStyle call) as
-        // the real Style-derived css below, rather than a second
-        // style="..." attribute on this element -- HTML silently drops a
-        // duplicate attribute, keeping only the first one it saw, so both
-        // have to share one. It's also *why* this lives inside ownStyle at
-        // all rather than being bolted onto the html string afterward: a
-        // value-only change (setOwnValue, below) still needs the filled
-        // portion to move along with it, and only a change the diff engine
-        // actually sees as a style difference triggers that update.
+        // --lumina-fill is a CSS custom property read by .lumina-slider's
+        // stylesheet rule (var(--lumina-fill, 0%)) so the track visibly
+        // fills to the current value. Folded into the same `css` string
+        // as the Style-derived CSS below (not a second style attribute --
+        // HTML would drop the duplicate) and set via setOwnStyle, so a
+        // value-only change still moves the fill along with it.
         const double range = max - min;
         const double fillPercent = range > 0.0 ? std::clamp((value - min) / range, 0.0, 1.0) * 100.0 : 0.0;
         const std::string css = std::format("--lumina-fill:{}%;", fillPercent) + lumina::style::toCss(visualStyle);

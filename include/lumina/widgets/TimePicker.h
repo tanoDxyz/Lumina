@@ -13,13 +13,12 @@
 
 namespace lumina::widgets {
     // A clock-time field, rendering to <input type="time">. `value` is a
-    // plain "HH:MM" (24-hour) string -- the exact format the HTML time
-    // input itself uses, so there's no parsing on either side of the wire;
-    // a caller wanting a real time type does its own std::chrono
-    // conversion at the edges, same reasoning as DatePicker's own value.
+    // plain "HH:MM" (24-hour) string, the format the HTML time input
+    // itself uses -- no parsing on either side; a caller wanting
+    // std::chrono does its own conversion at the edges.
     //
-    // Same "change"-not-"input", VNode::setOwnValue patch-in-place
-    // behavior as TextInput -- see its own doc comment for why.
+    // Same "change"-event, setOwnValue patch-in-place behavior as
+    // TextInput -- see its doc comment.
     class TimePicker {
         public:
             explicit TimePicker(std::string id, std::string value = {});

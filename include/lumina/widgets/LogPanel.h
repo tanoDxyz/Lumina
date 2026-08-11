@@ -13,14 +13,11 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // An append-only, auto-scrolling log/console feed. Same "rolling
-    // window mutated in place" shape LiveChart established (see its own
-    // doc comment) applied to text lines instead of chart points, and
-    // composes ListView for the actual virtualization rather than
-    // reimplementing it -- LogPanel's own job is entirely the "this is a
-    // *live* feed" behavior on top: capped history, and sticking to the
-    // bottom as new lines arrive unless the reader has deliberately
-    // scrolled up to read something older.
+    // An append-only, auto-scrolling log/console feed. Same rolling-window
+    // shape LiveChart established, applied to text lines instead of chart
+    // points. Composes ListView for virtualization; LogPanel's own job is
+    // just the "live feed" behavior on top: capped history, and sticking
+    // to the bottom as new lines arrive unless the reader has scrolled up.
     //
     // Typical wiring (see live_log_example.cpp for the full version):
     //
@@ -28,76 +25,59 @@ namespace lumina::widgets {
     //   // ...from wherever log lines actually originate:
     //   log.push("connection 7 opened", LogPanel::Level::Info);
     //
-    // That's it -- scroll reporting (see reportScroll()'s own doc
-    // comment) is wired internally, the same "just works, nothing to
-    // hand-register" bar Button::onClick() sets, just reached by a
-    // different mechanism since LogPanel has no per-render app-supplied
-    // handler to hang it on -- see build()'s own doc comment.
+    // Scroll reporting (see reportScroll()) is wired internally -- nothing
+    // to hand-register, see build()'s own doc comment.
     class LogPanel {
         public:
             enum class Level { Info, Warn, Error };
 
             // `capacity` is the rolling window size -- push() past
-            // capacity silently evicts the oldest line rather than
-            // growing forever, the same stance LiveChart's own window
-            // takes (see its doc comment on why that's "a normal state
-            // to be in, not an error"). Clamped to at least 1.
+            // capacity evicts the oldest line rather than growing
+            // forever. Clamped to at least 1.
             //
             // `rowHeightPx`/`viewportHeightPx` are handed straight
             // through to the internal ListView -- see its own
             // constructor and class doc comment for what they control.
             LogPanel(std::string id, std::size_t capacity, float rowHeightPx, float viewportHeightPx);
 
-            // See Chart::~Chart()'s doc comment -- same builder-DSL
-            // auto-attach mechanism. In practice a LogPanel is a
-            // long-lived object referenced by an app's own build lambda
-            // (like LiveChart -- see LiveChart.h's own doc comment), not
-            // a bare per-render temporary, so this fires once at process
-            // exit and is harmless rather than load-bearing.
+            // See Chart::~Chart() -- same builder-DSL auto-attach
+            // mechanism. In practice a LogPanel is a long-lived object
+            // referenced by an app's build lambda, not a per-render
+            // temporary, so this fires once at process exit and is
+            // harmless rather than load-bearing.
             ~LogPanel();
 
-            // Appends one line, evicting the oldest once the window
-            // would otherwise exceed `capacity`. If the reader hasn't
-            // scrolled away from the bottom (see reportScroll()), the
-            // view is kept pinned to the newest line; otherwise the
-            // reader's current scroll position is left untouched so
-            // they can keep reading older history uninterrupted.
+            // Appends one line, evicting the oldest once past `capacity`.
+            // If the reader hasn't scrolled away from the bottom (see
+            // reportScroll()), the view stays pinned to the newest line;
+            // otherwise their scroll position is left untouched.
             //
-            // @warning If the reader is scrolled up *and* pushes keep
-            // arriving past `capacity` while they stay there, the lines
-            // under their fixed scroll position keep changing underneath
-            // them (the window's front keeps evicting) -- a known,
-            // disclosed tradeoff of a capped ring buffer, not something
-            // this widget attempts to compensate for by shifting their
-            // scroll position to track the same logical lines. Reading
-            // history is expected to be a brief pause, not indefinite.
+            // @warning If the reader is scrolled up while pushes keep
+            // arriving past `capacity`, the lines under their fixed
+            // scroll position keep changing as the window evicts -- a
+            // known tradeoff of a capped ring buffer. Reading history is
+            // expected to be a brief pause, not indefinite.
             LogPanel& push(std::string text, Level level = Level::Info);
 
-            // Reports the reader's current scroll offset (in px, same
-            // units ListView's own setScrollOffset() takes) and updates
-            // whether new pushes should auto-scroll. Application code
-            // never needs to call this directly -- build() registers it
-            // against this panel's own "scroll" event automatically (see
-            // build()'s own doc comment). Left public because it's still
-            // the right thing to call for a caller that wants to drive
-            // the scroll position programmatically (jump to a specific
-            // offset outside of a real scroll gesture, say), and because
-            // the test suite calls it directly rather than roundtripping
-            // through a fake EventRouter dispatch for every case.
+            // Reports the reader's current scroll offset (px, same units
+            // as ListView's setScrollOffset()) and updates whether new
+            // pushes should auto-scroll. Application code doesn't need to
+            // call this directly -- build() registers it against this
+            // panel's "scroll" event automatically. Left public for
+            // callers driving scroll position programmatically, and for
+            // tests calling it directly instead of through a fake
+            // EventRouter dispatch.
             LogPanel& reportScroll(float offsetPx);
 
             // This widget's own id -- also what build() registers its
-            // internal "scroll" handler against (see build()'s own doc
-            // comment). LogPanel composes exactly one ListView
-            // internally, so there is exactly one id to know about.
+            // internal "scroll" handler against. LogPanel composes
+            // exactly one ListView internally, so there's exactly one id.
             //
-            // @warning Since build() re-registers a "scroll" handler for
-            // this id on every render, application code should not also
+            // @warning build() re-registers its "scroll" handler for this
+            // id on every render, so application code should not also
             // register its own handler for (id(), "scroll") -- whichever
-            // registers last wins (see EventRouter::on()'s own doc
-            // comment), so an app-level handler would eventually get
-            // silently replaced by this panel's own the next time it
-            // renders.
+            // registers last wins (see EventRouter::on()), so an
+            // app-level handler would eventually get silently replaced.
             const std::string& id() const { return panelId; }
 
             std::size_t size() const { return lines.size(); }
@@ -113,22 +93,13 @@ namespace lumina::widgets {
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Besides rendering, also (re-)registers this panel's own
-            // "scroll" handler with whatever EventRouter is current --
+            // "scroll" handler with whatever EventRouter is current, via
             // the same registerHandlerWithCurrentEventRouter() mechanism
-            // Button::onClick() uses (see EventBinding.h), just called
-            // from here instead of from an app-facing .onX(handler): a
-            // LogPanel's scroll handling has nothing for a caller to
-            // customize (it always just means "update stickToBottom"),
-            // so there's no handler for an app to supply in the first
-            // place. Safe to call before a Server exists -- see
-            // registerHandlerWithCurrentEventRouter()'s own doc comment
-            // on why that's a harmless no-op rather than a crash -- which
-            // is what makes registering unconditionally on every build()
-            // call correct: the very first call (used to seed Server's
-            // own constructor, before Server exists yet) no-ops, and
-            // every call after that succeeds, the same "cheap to just
-            // redo" tradeoff Button's own re-registration-per-render
-            // already relies on.
+            // Button::onClick() uses. A LogPanel's scroll handling always
+            // just means "update stickToBottom", so there's no handler
+            // for an app to supply. Safe to call before a Server exists
+            // (a harmless no-op then), so registering unconditionally on
+            // every build() call is correct and cheap to just redo.
             lumina::core::VNode build() const;
 
         private:
@@ -138,10 +109,9 @@ namespace lumina::widgets {
             };
 
             // Highest valid scrollOffset for the current line count --
-            // the same "how far can this actually scroll" math the
-            // client would otherwise have to report back (it doesn't;
-            // itemCount/rowHeightPx/viewportHeightPx are already known
-            // server-side, so there's nothing to round-trip for this).
+            // computed server-side since itemCount/rowHeightPx/
+            // viewportHeightPx are already known here, nothing to
+            // round-trip from the client.
             float maxScrollOffset() const;
 
             std::string panelId;

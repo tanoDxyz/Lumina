@@ -11,11 +11,9 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // Renders to <img src="..." alt="...">. `src` is written verbatim into
-    // the attribute (escaped for the HTML attribute context, not
-    // URL-validated) -- passing untrusted user input as `src` is the
-    // caller's own responsibility to sanitize, the same trust boundary
-    // every other widget draws around its own string inputs.
+    // Renders to <img src="..." alt="...">. `src` is escaped for the HTML
+    // attribute context but not URL-validated -- sanitizing untrusted
+    // input before passing it as `src` is the caller's responsibility.
     class Image {
         public:
             Image(std::string id, std::string src, std::string alt = {});

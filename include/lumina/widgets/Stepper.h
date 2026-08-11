@@ -14,22 +14,15 @@
 
 namespace lumina::widgets {
     // A numbered step indicator for multi-step forms/wizards -- circles
-    // connected by lines, each in one of three visual states (done /
-    // current / upcoming) derived purely from where `currentStepId` sits
-    // in the step list. Server-driven like everything else: the
-    // application owns which step is current (typically a
-    // State<std::string>), rebuilds the Stepper fresh each render, and
-    // clicking a *done* step (see onClick()'s own doc comment for why
-    // only done steps are clickable) reports back for the application to
-    // act on.
+    // connected by lines, each Done/Current/Upcoming based on where
+    // `currentStepId` sits in the step list. The application owns which
+    // step is current (typically a State<std::string>) and rebuilds the
+    // Stepper each render; clicking a Done step reports back.
     //
-    // Step state is a linear derivation, not per-step data the caller
-    // sets directly: a step earlier in the list than `currentStepId` is
-    // Done, the one matching it is Current, everything after is
-    // Upcoming. This models the common "can't skip ahead, can revisit
-    // what's done" wizard shape -- it does not support marking a step
-    // done out of order or skipping one, which is a deliberate scope
-    // limit, not an oversight.
+    // Step state is derived, not caller-set per step: steps before
+    // `currentStepId` are Done, the matching one is Current, the rest are
+    // Upcoming. This models "can't skip ahead, can revisit what's done" --
+    // marking a step done out of order isn't supported, by design.
     class Stepper {
         public:
             enum class State { Upcoming, Current, Done };
@@ -45,10 +38,8 @@ namespace lumina::widgets {
             // auto-attach mechanism.
             ~Stepper();
 
-            // The derived state for `stepId`, per this class's own doc
-            // comment -- Upcoming if `stepId` isn't found at all (a
-            // caller mistake, same "not an error" stance Chart's own
-            // out-of-range handling takes elsewhere in this catalog).
+            // The derived state for `stepId` -- Upcoming if `stepId`
+            // isn't found (not treated as an error).
             State stateOf(const std::string& stepId) const;
 
             lumina::style::Style& style() { return visualStyle; }
@@ -59,13 +50,9 @@ namespace lumina::widgets {
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Fired when a *Done* step's circle is clicked; `value` is
-            // that step's id. Current and Upcoming steps render as plain,
-            // non-interactive markup -- not a disabled-but-present
-            // button -- since "revisit something already completed" is
-            // the only jump this widget models (see this class's own top
-            // comment); nothing is sent to the client that would make an
-            // Upcoming step look clickable.
+            // Fired when a Done step's circle is clicked; `value` is that
+            // step's id. Current/Upcoming steps render as plain,
+            // non-interactive markup, not a disabled button.
             Stepper& onClick(lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, "click", std::move(handler));
                 return *this;

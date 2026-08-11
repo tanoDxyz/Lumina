@@ -1,13 +1,12 @@
-// Calendar: a month grid backed by two State<int> (year, month) plus one
-// State<std::string> (selectedDate) -- onNavigate() parses the "YYYY-MM"
-// it reports back into year/month (month/year rollover already computed
-// server-side by Calendar itself, see Calendar.h's own doc comment), and
-// onSelect() reports the clicked day's full ISO date directly. Same shape
-// as button_example.cpp's own top comment describes for every
-// widget-gallery example: runCalendarDsl() and runCalendarExplicit()
-// build and serve the identical app two different ways, and main() picks
-// between them via `--style=dsl|explicit` (default: dsl) using the shared
-// dispatcher in support/ExampleCli.h.
+// Calendar: a month grid backed by two State<int> (year, month) plus
+// one State<std::string> (selectedDate) -- onNavigate() parses the
+// "YYYY-MM" it reports back into year/month (rollover already
+// computed server-side by Calendar itself), and onSelect() reports
+// the clicked day's full ISO date directly.
+//
+// runCalendarDsl() and runCalendarExplicit() build and serve the same
+// app two ways; main() picks via `--style=dsl|explicit` (default:
+// dsl) through support/ExampleCli.h.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -27,11 +26,9 @@ using lumina::widgets::Calendar;
 using lumina::widgets::Label;
 
 namespace {
-    // Today, by the server's own clock -- see Calendar.h's own doc
-    // comment on why this widget never assumes it on its own (a C++
-    // server process has no reliable notion of the *browser's* time
-    // zone); an app that cares about the visitor's local day would get
-    // it from the client instead and pass it in the same way.
+    // Today, by the server's own clock -- a C++ server has no reliable
+    // notion of the browser's time zone. An app that cares about the
+    // visitor's local day would get it from the client instead.
     std::string serverToday() {
         const auto days = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
         const std::chrono::year_month_day ymd{days};
@@ -80,9 +77,8 @@ namespace {
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way.
-    // Produces an identical VNode tree and identical wire behavior;
-    // compare against runCalendarDsl() line for line.
+    // Explicit version: same app, built by hand; compare against
+    // runCalendarDsl() line for line.
     int runCalendarExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 

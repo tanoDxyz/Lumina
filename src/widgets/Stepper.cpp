@@ -12,10 +12,9 @@
 
 namespace lumina::widgets {
     namespace {
-        // Fixed literals, same values (and same "no Theme dependency"
-        // reasoning) Chart.cpp/LogPanel.cpp/NotificationCenter.cpp already
-        // use -- kept visually consistent with the rest of this catalog's
-        // status-color language.
+        // Fixed literals, same values as Chart.cpp/LogPanel.cpp/
+        // NotificationCenter.cpp -- no Theme dependency, kept visually
+        // consistent.
         const lumina::style::Color kDoneColor = lumina::style::Color::rgb(0x5c, 0xb8, 0x5c);
         const lumina::style::Color kCurrentColor = lumina::style::Color::rgb(0x4c, 0x8d, 0xff);
 
@@ -38,9 +37,8 @@ namespace lumina::widgets {
             return State::Upcoming;
         }
         if (currentIt == steps.end()) {
-            // currentStepId doesn't match any known step -- every step is
-            // still ahead of it, same "not an error" stance as an
-            // out-of-range stepId itself.
+            // currentStepId doesn't match any known step -- treat every
+            // step as still ahead, not an error.
             return State::Upcoming;
         }
         const auto currentIndex = std::distance(steps.begin(), currentIt);
@@ -51,10 +49,9 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Stepper::build() const {
-        // A leaf, like Button/Label -- no children to preserve across a
-        // style/attribute-only change, so this skips setOwnStyle()/
-        // setOwnAttributes() entirely and always full-replaces via
-        // setOutput, the same shape Button::build() itself uses.
+        // A leaf, like Button/Label -- no children to preserve, so this
+        // skips setOwnStyle()/setOwnAttributes() and always
+        // full-replaces via setOutput.
         std::string html = "<div id=\"" + id + "\" class=\"lumina-stepper\" style=\"display:flex;align-items:flex-start;" +
                             lumina::core::escapeHtml(lumina::style::toCss(visualStyle)) + "\"" +
                             customAttributes.toHtml() + ">";
@@ -94,9 +91,8 @@ namespace lumina::widgets {
                 state == State::Upcoming ? "currentColor" : circleColor);
 
             if (state == State::Done) {
-                // Only a Done step is clickable -- see onClick()'s own
-                // doc comment for why Current/Upcoming render as plain,
-                // inert markup instead of a disabled button.
+                // Only a Done step is clickable -- see onClick() for why
+                // Current/Upcoming render as plain, inert markup.
                 html += "<button type=\"button\" value=\"" + lumina::core::escapeHtml(step.id) +
                         "\" data-lumina-event=\"click\" data-lumina-target=\"" + id +
                         "\" style=\"" + circleStyle + "cursor:pointer;padding:0;font:inherit;\">" +
@@ -112,10 +108,9 @@ namespace lumina::widgets {
             html += "</div>";
 
             if (i + 1 < steps.size()) {
-                // Connector to the next step -- "traversed" (this step is
-                // Done) reads as the same done color; otherwise muted.
-                // Vertically centered on the circle via a top margin
-                // equal to half the circle's diameter.
+                // Connector to the next step -- done color if this step
+                // is Done, muted otherwise. Vertically centered via a
+                // top margin of half the circle's diameter.
                 const std::string connectorColor = state == State::Done ? kDoneColor.toCss() : "currentColor";
                 const std::string connectorOpacity = state == State::Done ? "1" : "0.2";
                 html += std::format(

@@ -18,13 +18,10 @@ namespace lumina::widgets {
     // <label><input type="radio">...</label> pairs sharing one `name` (so
     // the browser enforces exclusivity natively).
     //
-    // Every radio input reports the SAME target -- this group's own id,
-    // not its own -- via a `data-lumina-target` attribute that overrides
-    // the usual "target = this element's own id" rule (see
-    // www/index.html's event-reporting logic). That's what lets one
-    // EventRouter handler, registered once against the group's id, receive
-    // whichever option was picked as `value`, instead of needing one
-    // handler per option.
+    // Every radio input reports the SAME target -- this group's own id --
+    // via `data-lumina-target`, overriding the usual "target = own id"
+    // rule. That's what lets one EventRouter handler, registered once,
+    // receive whichever option was picked as `value`.
     class RadioGroup {
         public:
             using Option = std::pair<std::string, std::string>; // (value, label)
@@ -46,11 +43,9 @@ namespace lumina::widgets {
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Registers `handler` for `eventName` on this group's own id
-            // with whatever Server is currently running -- see
-            // Button::on()'s doc comment for the full explanation. This is
-            // the id every option in the group reports its value against
-            // (see the class doc comment above), so one .onChange() here
-            // covers however many options exist.
+            // -- see Button::on() for the full explanation. This is the
+            // id every option reports its value against, so one
+            // .onChange() here covers however many options exist.
             RadioGroup& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

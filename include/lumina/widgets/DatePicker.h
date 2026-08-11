@@ -13,17 +13,14 @@
 
 namespace lumina::widgets {
     // A calendar date field, rendering to <input type="date">. `value`/
-    // `min`/`max` are plain ISO-8601 date strings ("YYYY-MM-DD") -- the
-    // exact format the HTML date input itself uses for both its `value`
-    // attribute and whatever it reports back, so there's no parsing on
-    // either side of the wire; a caller wanting a real calendar date does
-    // its own std::chrono conversion at the edges; letting min/max also be
-    // empty strings for "no bound" matches TextInput's own empty-
-    // placeholder convention rather than adding a separate optional<T>.
+    // `min`/`max` are plain ISO-8601 strings ("YYYY-MM-DD"), the same
+    // format the HTML input uses, so there's no parsing either side --
+    // a caller wanting a real date does its own std::chrono conversion.
+    // Empty min/max means "no bound", matching TextInput's empty-
+    // placeholder convention instead of a separate optional<T>.
     //
-    // Same "change"-not-"input", VNode::setOwnValue patch-in-place
-    // behavior as TextInput -- see its own doc comment for why (focus/
-    // in-progress edits survive an unrelated re-render).
+    // Same "change"-not-"input", setOwnValue patch-in-place behavior as
+    // TextInput, so focus/in-progress edits survive an unrelated re-render.
     class DatePicker {
         public:
             DatePicker(std::string id, std::string value = {}, std::string min = {}, std::string max = {});
@@ -37,14 +34,12 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Registers `handler` for `eventName` on this field's own id
-            // with whatever Server is currently running -- see
-            // Button::on()'s doc comment for the full explanation.
+            // -- see Button::on()'s doc comment.
             DatePicker& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

@@ -1,22 +1,20 @@
 // FileUpload: a native file picker with a client-driven progress bar --
 // one State<std::string> (the status line under the picker), one
-// FileUpload, one Label. The first (and, at time of writing, only)
-// widget in this catalog built on the raw-body HTTP upload primitive
-// (see Server::onUpload()'s and www/index.html's own doc comments)
-// rather than the WebSocket patch pipeline every other widget reports
-// through. Same shape as button_example.cpp's own top comment describes
-// for every widget-gallery example: runFileUploadDsl() and
-// runFileUploadExplicit() build and serve the identical app two
-// different ways, and main() picks between them via `--style=dsl|
-// explicit` (default: dsl) using the shared dispatcher in
+// FileUpload, one Label. Built on the raw-body HTTP upload primitive
+// (see Server::onUpload()), not the WebSocket patch pipeline every other
+// widget uses. Same shape as every example here: runFileUploadDsl() and
+// runFileUploadExplicit() build and serve the identical app two ways;
+// main() picks via `--style=dsl|explicit` (default: dsl) through
 // support/ExampleCli.h.
 //
 // Pick a file in the browser -- the progress bar tracks the upload live
-// (purely client-side, see www/index.html's own doc comment on why),
-// and once it lands server-side this file writes it to ./uploads/ and
-// updates the status line for every connected client to see. Try a file
-// larger than --max-upload-bytes (default 20 MiB) to see the 413
-// rejection.
+// (purely client-side, see www/index.html). Server::onUpload() streams
+// every chunk straight to ./uploads/ as it arrives, never buffering the
+// whole file in memory, and calls this file's handler only once the file
+// is fully written -- that's what updates the status line for every
+// connected client. Try a file larger than --max-upload-bytes (default
+// 20 MiB) to see the 413 rejection: whatever had already streamed to
+// disk is deleted, not left behind as a truncated file.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -26,8 +24,7 @@
 
 #include "support/ExampleCli.h"
 
-#include <filesystem>
-#include <fstream>
+#include <cstdint>
 #include <string>
 
 using lumina::layouts::Column;
@@ -36,24 +33,6 @@ using lumina::widgets::FileUpload;
 using lumina::widgets::Label;
 
 namespace {
-    // `rawFilename` is untrusted, caller-supplied data -- see
-    // Server::onUpload()'s own doc comment. Keeping only the final path
-    // component (and refusing to let that be empty or a bare "."/"..")
-    // is what stops a filename like "../../etc/passwd" from writing
-    // outside uploads/ at all; anything more elaborate (extension
-    // allow-lists, length limits, ...) is a real app's own policy, not
-    // this demo's job to model.
-    std::string sanitizeFilename(const std::string& rawFilename) {
-        std::string name = rawFilename;
-        if (const auto slashPos = name.find_last_of("/\\"); slashPos != std::string::npos) {
-            name = name.substr(slashPos + 1);
-        }
-        if (name.empty() || name == "." || name == "..") {
-            name = "upload";
-        }
-        return name;
-    }
-
     int runFileUploadDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
@@ -71,21 +50,21 @@ namespace {
 
         // Registered once, before run() -- the same "wired the older
         // way, directly against Server" precedent ListView's own scroll
-        // reporting already established, since receiving the actual
-        // uploaded bytes needs Server-level HTTP machinery no widget's
-        // own .on() reaches. Runs on the same event-loop thread as every
-        // other handler in this file (see Server::handleUpload()'s own
-        // doc comment), so statusText.set() below re-renders exactly
-        // the way any click handler's State<T>::set() would -- no
-        // defer() needed.
-        server.onUpload("avatar-upload", [&statusText](const std::string& filename, std::string data) {
-            const std::string safeName = sanitizeFilename(filename);
-            std::filesystem::create_directories("uploads");
-            std::ofstream out("uploads/" + safeName, std::ios::binary);
-            out.write(data.data(), static_cast<std::streamsize>(data.size()));
-            statusText.set(
-                "Uploaded: " + filename + " (" + std::to_string(data.size()) + " bytes) -> uploads/" + safeName);
-        });
+        // reporting already established, since receiving uploaded bytes
+        // needs Server-level HTTP machinery no widget's own .on()
+        // reaches. `filename`/`sizeBytes` describe the file Server has
+        // *already* streamed to uploads/ by the time this runs -- see
+        // Server::onUpload()'s own doc comment for why there's no raw
+        // bytes to handle here anymore. Runs on the same event-loop
+        // thread as every other handler in this file (see
+        // Server::handleUpload()'s own doc comment), so statusText.set()
+        // below re-renders exactly the way any click handler's
+        // State<T>::set() would -- no defer() needed.
+        server.onUpload(
+            "avatar-upload", "uploads", [&statusText](const std::string& filename, std::uintmax_t sizeBytes) {
+                statusText.set(
+                    "Uploaded: " + filename + " (" + std::to_string(sizeBytes) + " bytes) -> uploads/" + filename);
+            });
 
         server.runWithSignalHandling();
         return 0;
@@ -113,14 +92,11 @@ namespace {
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
         server.renderOn(buildUi, statusText);
 
-        server.onUpload("avatar-upload", [&statusText](const std::string& filename, std::string data) {
-            const std::string safeName = sanitizeFilename(filename);
-            std::filesystem::create_directories("uploads");
-            std::ofstream out("uploads/" + safeName, std::ios::binary);
-            out.write(data.data(), static_cast<std::streamsize>(data.size()));
-            statusText.set(
-                "Uploaded: " + filename + " (" + std::to_string(data.size()) + " bytes) -> uploads/" + safeName);
-        });
+        server.onUpload(
+            "avatar-upload", "uploads", [&statusText](const std::string& filename, std::uintmax_t sizeBytes) {
+                statusText.set(
+                    "Uploaded: " + filename + " (" + std::to_string(sizeBytes) + " bytes) -> uploads/" + filename);
+            });
 
         server.runWithSignalHandling();
         return 0;

@@ -31,19 +31,15 @@ namespace lumina::widgets {
         }
         inputHtml += customAttributes.toHtml() + ">";
         lumina::core::VNode inputNode(inputId, std::move(inputHtml));
-        // Same value-patch-in-place opt-in as TextInput -- see this
-        // class's own top comment for why that matters here specifically
-        // (every keystroke re-renders the dropdown beside it).
+        // Same value-patch-in-place opt-in as TextInput -- keeps focus
+        // intact while the dropdown re-renders on every keystroke.
         inputNode.setOwnStyle(css);
         inputNode.setOwnAttributes(customAttributes.getEntries());
         inputNode.setOwnValue(value);
 
-        // Dropdown: present as a child (and therefore in `output`) only
-        // while there's something to show -- closing it removes it from
-        // the tree entirely (a RemoveChildOp), the same "not
-        // hidden-but-retained" choice Menu's own item list makes, for
-        // the same reason: nothing about a closed dropdown is ever sent
-        // to a client that has no suggestions to see.
+        // Dropdown is a child only while there's something to show --
+        // closing it removes it from the tree entirely rather than
+        // hiding it, so nothing is sent for a dropdown with no suggestions.
         const std::string listId = id + "-list";
         lumina::core::VNode listNode(listId, {});
         const bool open = !suggestions.empty();

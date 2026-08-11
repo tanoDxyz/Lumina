@@ -18,11 +18,9 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Rating::build() const {
-        // DOM order maxStars..1 (reverse), not 1..maxStars -- see this
-        // class's own doc comment and www/index.html's
-        // `.lumina-rating-star` rules for why: combined with
-        // flex-direction:row-reverse there, this reversed DOM order is
-        // exactly what makes the pure-CSS hover-preview trick work.
+        // DOM order is maxStars..1 (reversed), not 1..maxStars -- combined
+        // with flex-direction:row-reverse in CSS, this is what makes the
+        // pure-CSS hover-preview trick work.
         std::string inner;
         for (int star = maxStars; star >= 1; --star) {
             const bool filled = star <= value;

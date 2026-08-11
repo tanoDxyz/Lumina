@@ -20,10 +20,9 @@ namespace lumina::widgets {
     lumina::core::VNode FileUpload::build() const {
         const std::string fillId = id + "-progress-fill";
 
-        // Same track/fill shape ProgressBar's own build() uses (see its
-        // doc comment) -- width:0% always, on every render; the browser
-        // is what moves it while an upload is actually in flight (see
-        // this class's own top comment), never a re-render.
+        // Same track/fill shape as ProgressBar::build(). Width is always
+        // 0% here -- the browser moves it during an actual upload, never
+        // a re-render.
         std::string innerHtml =
             "<input type=\"file\" id=\"" + id + "-input\" data-lumina-upload=\"1\" data-lumina-target=\"" + id +
             "\"/>"

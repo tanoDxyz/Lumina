@@ -1,12 +1,12 @@
-// Breadcrumb: a file-path-style trail -- one State<std::vector<std::string>>
-// holding the current path's segment ids, a Breadcrumb built fresh from
-// it every render, "Go deeper"/"Go to root" buttons to grow/reset the
-// path so truncation actually kicks in past maxVisible. Same shape as
-// button_example.cpp's own top comment describes for every widget-gallery
-// example: runBreadcrumbDsl() and runBreadcrumbExplicit() build and serve
-// the identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
-// support/ExampleCli.h.
+// Breadcrumb: a file-path-style trail -- one
+// State<std::vector<std::string>> holding the current path's segment
+// ids, a Breadcrumb built fresh from it every render, "Go deeper"/"Go
+// to root" buttons to grow/reset the path so truncation kicks in past
+// maxVisible.
+//
+// runBreadcrumbDsl() and runBreadcrumbExplicit() build and serve the
+// same app two ways; main() picks via `--style=dsl|explicit`
+// (default: dsl) through support/ExampleCli.h.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -79,9 +79,8 @@ namespace {
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way.
-    // Produces an identical VNode tree and identical wire behavior;
-    // compare against runBreadcrumbDsl() line for line.
+    // Explicit version: same app, built by hand; compare against
+    // runBreadcrumbDsl() line for line.
     int runBreadcrumbExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 

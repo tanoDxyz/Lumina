@@ -15,29 +15,23 @@
 namespace lumina::widgets {
     namespace {
         // Plot-area insets inside the chart's own width/height. Left is
-        // widest to leave room for y-axis value labels, bottom for the
-        // x-axis category labels; top/right are just breathing room so a
-        // point sitting at the maximum value isn't clipped by the edge.
+        // widest for y-axis value labels, bottom for x-axis category
+        // labels; top/right are breathing room so a max-value point isn't
+        // clipped by the edge.
         constexpr float kPadLeft = 44.0f;
         constexpr float kPadRight = 12.0f;
         constexpr float kPadTop = 12.0f;
         constexpr float kPadBottom = 28.0f;
         constexpr int kGridLines = 4;
-        // Extra top inset reserved for the legend when one is drawn, so
-        // it gets its own band above the plot instead of floating over
-        // the top-right corner of it (where it collided with whatever
-        // series happened to peak near the maximum -- the legend is drawn
-        // last, so it won that overlap and hid real data).
+        // Extra top inset reserved for the legend, so it gets its own
+        // band above the plot instead of floating over data near the max.
         constexpr float kLegendBand = 20.0f;
 
         // Categorical palette, used per series index when a Series
-        // doesn't name its own color. Deliberately fixed literals rather
-        // than Theme-derived: Chart has no Theme dependency (neither does
-        // any other widget -- see Table.cpp's own note on this), and a
-        // categorical palette needs colors that stay distinguishable from
-        // *each other*, which isn't what a Theme's semantic slots are for.
-        // Wraps by modulo past the end, so an eight-series chart reuses
-        // colors rather than rendering some series invisible.
+        // doesn't name its own color. Fixed literals rather than
+        // Theme-derived: a categorical palette needs colors distinguishable
+        // from each other, not a Theme's semantic slots. Wraps by modulo,
+        // so an eight-series chart reuses colors instead of going invisible.
         lumina::style::Color defaultSeriesColor(std::size_t index) {
             static const lumina::style::Color palette[] = {
                 lumina::style::Color::rgb(0x4c, 0x8d, 0xff), // blue
@@ -52,33 +46,26 @@ namespace lumina::widgets {
         }
 
         // "{:.6g}" not the default float formatting: SVG coordinates only
-        // ever need a handful of significant digits, and the default would
-        // emit long decimal tails that bloat every path string (which is
-        // the bulk of a chart's markup, and therefore of its patch size).
+        // need a handful of significant digits, and the default would emit
+        // long decimal tails that bloat every path string.
         std::string num(double value) {
             return std::format("{:.6g}", value);
         }
 
-        // Coarser than num() above on purpose: a y-axis gridline label is
-        // right-anchored in a fixed ~kPadLeft-wide margin (see below), so
-        // unlike a path coordinate it has a real width budget to stay
-        // inside. 6 significant digits on an irregular maxValue (a live
-        // chart's is rarely a round number the way a hand-picked demo
-        // dataset's is) routinely produces a 7+ character string whose
-        // left edge lands at a negative x -- past the SVG's own left
-        // boundary, silently clipped. 4 significant digits fits the
-        // margin for realistic axis ranges and is still enough precision
-        // to read a gridline value by.
+        // Coarser than num() on purpose: a y-axis gridline label is
+        // right-anchored in a fixed ~kPadLeft-wide margin, so it has a
+        // real width budget to stay inside. 6 significant digits on an
+        // irregular maxValue routinely produces a string wide enough to
+        // clip past the SVG's left edge; 4 digits fits the margin and is
+        // still enough precision to read.
         std::string axisLabel(double value) {
             return std::format("{:.4g}", value);
         }
 
-        // Highest value across every series, floored at 0. Charts here
-        // always baseline at zero rather than at the data minimum -- a
-        // bar chart that doesn't start at zero misrepresents its own
-        // proportions, and for a line chart it keeps multiple series
-        // visually comparable. Returns 1.0 for an all-zero/empty dataset
-        // so the caller never divides by zero.
+        // Highest value across every series, floored at 0. Charts always
+        // baseline at zero rather than the data minimum, so proportions
+        // (bars) and series (lines) stay comparable. Returns 1.0 for an
+        // all-zero/empty dataset so the caller never divides by zero.
         double maxValueOf(const std::vector<Chart::Series>& series) {
             double maxValue = 0.0;
             for (const auto& s : series) {
@@ -90,7 +77,7 @@ namespace lumina::widgets {
         }
 
         // Longest series length -- the effective x-axis point count, so
-        // one short series doesn't truncate the whole chart's x scale.
+        // one short series doesn't truncate the chart's x scale.
         std::size_t pointCountOf(const std::vector<Chart::Series>& series) {
             std::size_t count = 0;
             for (const auto& s : series) {
@@ -106,9 +93,9 @@ namespace lumina::widgets {
             const std::vector<std::string>& labels, const std::vector<Chart::Series>& series,
             bool showAxis, bool showLegend,
             std::vector<std::pair<float, float>>* lastLinePointsOut) {
-            // The legend's reserved band (see kLegendBand) only costs plot
-            // height when a legend is actually drawn -- a chart with
-            // showLegend=false, or no series at all, keeps the full area.
+            // The legend's reserved band only costs plot height when a
+            // legend is actually drawn -- showLegend=false, or no series
+            // at all, keeps the full area.
             const bool hasLegend = showLegend && !series.empty();
             const float plotTop = kPadTop + (hasLegend ? kLegendBand : 0.0f);
             const float plotW = widthPx - kPadLeft - kPadRight;
@@ -117,9 +104,8 @@ namespace lumina::widgets {
             std::string svg;
 
             if (kind == Chart::Kind::Pie) {
-                // Pie: only the first series is meaningful (see Series' own
-                // doc comment); each value becomes one slice sized by its
-                // share of the total.
+                // Pie: only the first series is meaningful; each value
+                // becomes one slice sized by its share of the total.
                 const float cx = widthPx / 2.0f;
                 const float cy = heightPx / 2.0f;
                 const float radius = std::min(plotW, plotH) / 2.0f;
@@ -143,8 +129,8 @@ namespace lumina::widgets {
                         const double x2 = cx + radius * std::cos(endAngle);
                         const double y2 = cy + radius * std::sin(endAngle);
                         // SVG's arc flag: 1 for any sweep past a half circle.
-                        // A single-slice (100%) pie would degenerate to a
-                        // zero-length path here since start and end coincide,
+                        // A single-slice (100%) pie degenerates to a
+                        // zero-length path since start and end coincide,
                         // so it's special-cased to a plain <circle> below.
                         const int largeArc = sweep > std::numbers::pi ? 1 : 0;
                         const auto color = series.front().color
@@ -184,9 +170,9 @@ namespace lumina::widgets {
 
                 if (kind == Chart::Kind::Bar) {
                     // Bars are grouped per category: each x slot is split
-                    // evenly among however many series exist, so a two-series
-                    // bar chart puts its pairs side by side rather than
-                    // overlapping them.
+                    // evenly among however many series exist, so a
+                    // two-series bar chart puts pairs side by side rather
+                    // than overlapping.
                     const float slotW = pointCount > 0 ? plotW / static_cast<float>(pointCount) : plotW;
                     const float barW = series.empty() ? slotW : (slotW * 0.7f) / static_cast<float>(series.size());
                     for (std::size_t s = 0; s < series.size(); ++s) {
@@ -204,8 +190,8 @@ namespace lumina::widgets {
                     }
                 } else {
                     // Line: one polyline per series. A single-point series
-                    // still renders as a lone dot below rather than an empty
-                    // (and invisible) one-vertex polyline.
+                    // still renders as a lone dot rather than an invisible
+                    // one-vertex polyline.
                     const float stepX = pointCount > 1 ? plotW / static_cast<float>(pointCount - 1) : 0.0f;
                     for (std::size_t s = 0; s < series.size(); ++s) {
                         const auto color = series[s].color ? *series[s].color : defaultSeriesColor(s);
@@ -236,20 +222,16 @@ namespace lumina::widgets {
                     }
                 }
 
-                // X-axis category labels -- skipped entirely past the end of
-                // `labels` (a series longer than its labels renders unlabeled,
-                // see Chart::setLabels()' own doc comment).
+                // X-axis category labels -- skipped past the end of
+                // `labels` (a series longer than its labels renders
+                // unlabeled).
                 //
                 // Thinned to every Nth label once they'd otherwise overlap:
-                // at ~40px of horizontal room per label (enough for a short
-                // category name at this font size), a chart with more points
-                // than it has width for renders every 2nd, 3rd, ... label
-                // instead of printing all of them into an unreadable smear.
-                // Plain integer stride rather than measuring each string --
-                // real text widths aren't available server-side (same
-                // constraint the legend's own ~6px/char estimate notes), and
-                // a uniform stride keeps the surviving labels evenly spaced,
-                // which reads better than a ragged best-fit selection anyway.
+                // at ~40px per label, a chart with more points than width
+                // renders every 2nd/3rd/... label instead of an unreadable
+                // smear. Plain integer stride rather than measuring each
+                // string -- real text widths aren't available server-side,
+                // and a uniform stride keeps labels evenly spaced.
                 const float slotW = pointCount > 0 ? plotW / static_cast<float>(pointCount) : plotW;
                 const float stepX = pointCount > 1 ? plotW / static_cast<float>(pointCount - 1) : 0.0f;
                 constexpr float kMinLabelSpacing = 40.0f;
@@ -271,29 +253,22 @@ namespace lumina::widgets {
             }
 
             if (hasLegend) {
-                // Legend sits in its own reserved band above the plot (see
-                // kLegendBand / plotTop), laid out right to left so it never
-                // collides with the y-axis labels on the left regardless of
-                // how many series there are.
+                // Legend sits in its own reserved band above the plot, laid
+                // out right to left so it never collides with the y-axis
+                // labels regardless of series count.
                 const float legendCenterY = kPadTop + kLegendBand / 2.0f;
                 float legendX = widthPx - kPadRight;
                 for (std::size_t s = series.size(); s-- > 0;) {
                     const auto color = series[s].color ? *series[s].color : defaultSeriesColor(s);
                     const std::string& name = series[s].name;
-                    // ~6px per character is a deliberate approximation --
-                    // measuring real text width would need font metrics this
-                    // has no access to server-side; slight over/under-estimate
-                    // only shifts the legend's own spacing, nothing else.
+                    // ~6px per character is an approximation -- real text
+                    // metrics aren't available server-side; a slight
+                    // over/under-estimate only shifts legend spacing.
                     //
                     // The 29 below is rect width (9) + rect-to-text gap (4)
-                    // + a 16px gap to the *next* (more rightward) entry --
-                    // deliberately generous rather than the bare minimum:
-                    // with only a ~5px nominal gap, any real text rendering
-                    // wider than the 6px/char estimate above (routine for a
-                    // string like "CPU %", whose uppercase letters and "%"
-                    // run wider than average) eats that gap entirely and
-                    // the next entry's square lands flush against this
-                    // entry's text with no visible separation at all.
+                    // + a 16px gap to the next entry, kept generous since a
+                    // tighter gap risks text like "CPU %" running wider
+                    // than the 6px/char estimate and touching the next entry.
                     const float textW = static_cast<float>(name.size()) * 6.0f;
                     legendX -= textW + 29.0f;
                     svg += std::format(
@@ -329,11 +304,9 @@ namespace lumina::widgets {
 
     lumina::core::VNode Chart::build() const {
         // "currentColor" throughout for axes/labels/legend text, never a
-        // fixed ink color: an SVG inherits the surrounding text color, so
-        // the chart's own chrome automatically tracks whatever theme it's
-        // rendered inside (an app's inline color, or www/index.html's
-        // --lumina-text default) with no Theme dependency here -- the same
-        // reasoning Table.cpp's own borders use.
+        // fixed color: an SVG inherits the surrounding text color, so the
+        // chart's chrome automatically tracks whatever theme it's
+        // rendered inside, with no Theme dependency here.
         std::string svg = std::format(
             "<svg id=\"{}\" class=\"lumina-chart\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" "
             "xmlns=\"http://www.w3.org/2000/svg\" font-size=\"11\" font-family=\"inherit\"",

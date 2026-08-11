@@ -1,18 +1,14 @@
 // TextInput: a name greeter -- one State<std::string>, one Label greeting
-// it, one TextInput that sets it. Same shape as button_example.cpp (see
-// that file's own top comment for the general pattern every widget-gallery
-// example follows): runTextInputDsl() and runTextInputExplicit() build and
-// serve the identical app two different ways, and main() picks between
-// them via `--style=dsl|explicit` (default: dsl) using the shared
-// dispatcher in support/ExampleCli.h.
+// it, one TextInput that sets it. Like every widget example:
+// runTextInputDsl()/runTextInputExplicit() build and serve the same app
+// two ways, picked by main() via `--style=dsl|explicit` (default: dsl)
+// through support/ExampleCli.h.
 //
-// TextInput::onChange() (see lumina/core/EventBinding.h) registers the
-// change handler directly at the field's own declaration, in place of a
-// separate `server.events().on("name-input", "change", ...)` call
-// elsewhere in the file -- works identically in both styles below. As
-// TextInput.h's own doc comment notes, this fires on "change" (blur or
-// Enter), not on every keystroke, and the reported value is already a
-// plain std::string, so the handler just stores it -- no parsing needed.
+// TextInput::onChange() (see EventBinding.h) registers the handler right
+// at the field's declaration, instead of a separate
+// `server.events().on(...)` call. Fires on "change" (blur or Enter), not
+// every keystroke, and the value is already a plain std::string, so the
+// handler just stores it.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -30,37 +26,26 @@ using lumina::widgets::Label;
 using lumina::widgets::TextInput;
 
 namespace {
-    // Builder DSL version: a bare `Widget(...)` statement, written inside
-    // Column's body lambda, attaches itself as a child automatically -- no
-    // `.addChild()` call anywhere below. See lumina/core/Builder.h for the
-    // mechanism, and its own @warning for the one sharp edge (a *named*
-    // local registers when it goes out of scope, not at the line it's
-    // declared) worth knowing before reaching for this on a bigger tree.
+    // Builder DSL version: a bare `Widget(...)` statement inside Column's
+    // body lambda attaches itself as a child automatically -- no
+    // `.addChild()` calls below. See Builder.h for the mechanism, and its
+    // @warning for the one sharp edge: a *named* local registers when it
+    // goes out of scope, not at its declaration.
     int runTextInputDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
         lumina::core::State<std::string> name("");
 
-        // Called fresh on every render -- there's no persistent widget
-        // tree anywhere, just plain C++ describing what the page should
-        // look like *right now* (see State<T>'s own doc comment for why
-        // that's the model everywhere in Lumina, not just here).
+        // Called fresh on every render -- plain C++ describing what the
+        // page should look like *right now*, not a persistent widget tree.
         auto buildUi = [&] {
             return Column(ColumnProps{.id = "app-root", .gap = 16}, [&] {
                 Label("greeting", "Hello, " + (name.get().empty() ? std::string("stranger") : name.get()) + "!");
-                // TextInput::onChange() registers with whatever Server is
-                // *currently running* (see EventBinding.h) -- but this
-                // first buildUi() call happens as an argument to the
-                // Server constructor below, i.e. before that Server
-                // exists, so this first .onChange() call is a no-op
-                // (nothing to register with yet). That's fine: this
-                // first build's only job is producing the static page's
-                // initial HTML, not wiring anything live, and by the
-                // time any real change could possibly arrive -- which
-                // needs a browser to load the page and open a WebSocket
-                // connection first -- the Server has long since finished
-                // constructing, and every buildUi() call after this one
-                // correctly registers the handler.
+                // This first buildUi() call happens before the Server
+                // below exists, so this .onChange() is a no-op -- fine,
+                // since this call's only job is the initial HTML. Every
+                // later buildUi() call (once a real Server exists)
+                // registers the handler correctly.
                 TextInput("name-input", name.get(), "Enter your name")
                     .onChange([&name](const std::string& value) { name.set(value); });
             }).build();
@@ -68,23 +53,20 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Server::renderOn() (see its own doc comment in Server.hpp) folds
-        // "re-render on name changing, and also on every connection
-        // open/close" into one call -- equivalent to the explicit
-        // subscribe()+onConnectionsChanged() pair spelled out by hand in
-        // button_example.cpp (examples/button_example.cpp), which remains
-        // the from-scratch reference for what this convenience actually
-        // does under the hood.
+        // Server::renderOn() (see Server.hpp) folds "re-render on name
+        // changing, plus on every connection open/close" into one call --
+        // equivalent to the explicit subscribe()+onConnectionsChanged()
+        // pair spelled out by hand in button_example.cpp.
         server.renderOn(buildUi, name);
 
         server.runWithSignalHandling();
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way --
-    // every widget a named local, attached via `.addChild()` -- instead of
-    // the builder DSL above. Produces an identical VNode tree and identical
-    // wire behavior; compare against runTextInputDsl() line for line.
+    // Explicit version: the same app built the traditional way -- every
+    // widget a named local, attached via `.addChild()`. Produces an
+    // identical VNode tree and wire behavior; compare line for line
+    // against runTextInputDsl().
     int runTextInputExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
@@ -105,8 +87,7 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Identical wiring to runTextInputDsl() above -- see its own
-        // comment for what Server::renderOn() actually does under the hood.
+        // Same renderOn() wiring as runTextInputDsl() above.
         server.renderOn(buildUi, name);
 
         server.runWithSignalHandling();

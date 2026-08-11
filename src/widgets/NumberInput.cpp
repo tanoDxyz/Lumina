@@ -34,11 +34,10 @@ namespace lumina::widgets {
         }
         html += customAttributes.toHtml() + ">";
         lumina::core::VNode node(id, std::move(html));
-        // std::format("{}", value) here matches exactly how `value` was
+        // std::format("{}", value) matches exactly how `value` was
         // embedded in the attribute above -- same clean, no-trailing-
-        // zeros representation std::to_string wouldn't give (see
-        // Color::toCss's doc comment for the same concern) -- so the
-        // ownValue diff comparison is comparing like with like.
+        // zeros representation as Color::toCss -- so the ownValue diff
+        // compares like with like.
         node.setOwnStyle(css);
         node.setOwnAttributes(customAttributes.getEntries());
         node.setOwnValue(std::format("{}", value));

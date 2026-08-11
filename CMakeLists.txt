@@ -28,6 +28,7 @@ add_executable(project
     src/util/Network.cpp
     include/lumina/util/Network.h
     src/net/TickBroadcaster.cpp
+    src/net/IpFilter.cpp
     src/core/VNode.cpp
     include/lumina/core/VNode.h
     include/lumina/core/State.h

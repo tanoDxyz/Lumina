@@ -12,11 +12,9 @@
 
 namespace lumina::widgets {
     // A thin horizontal rule separating sections. Renders to a 1px-tall
-    // <div>, not <hr> -- deliberately: <hr>'s default rendering (border vs.
-    // background, exact thickness) is inconsistent enough across browsers
-    // that reaching for a plain div with a background color is the more
-    // predictable choice. Style's `background` is the line's color;
-    // `margin` controls the gap above/below it.
+    // <div>, not <hr> -- <hr>'s default rendering varies too much across
+    // browsers, so a div with a background color is more predictable.
+    // Style's `background` sets the line color; `margin` sets the gap.
     class Divider {
         public:
             explicit Divider(std::string id);
@@ -27,8 +25,7 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 

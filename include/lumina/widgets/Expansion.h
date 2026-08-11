@@ -13,12 +13,11 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A collapsible section: a clickable header (with a chevron indicating
-    // state) and a body shown only while expanded. Server-driven like
-    // Tabs -- clicking the header reports a "click" (no value needed,
-    // there's only one thing it can mean: toggle), the server flips its
-    // own State<bool> and re-renders, and the body's content is only ever
-    // sent to the client while expanded -- not hidden-but-present via CSS.
+    // A collapsible section: a clickable header (chevron shows state) and
+    // a body shown only while expanded. Server-driven like Tabs -- the
+    // header reports a "click" (toggle is its only meaning), the server
+    // flips its State<bool> and re-renders; the body is only sent to the
+    // client while expanded, not hidden-but-present via CSS.
     class Expansion {
         public:
             Expansion(std::string id, std::string title, bool expanded = false);
@@ -26,9 +25,8 @@ namespace lumina::widgets {
             // See Button::~Button()'s doc comment -- same mechanism.
             ~Expansion();
 
-            // Replaces the body content. A no-op on what's rendered while
-            // collapsed -- the body is never sent to the client until
-            // expanded regardless of whether this was called.
+            // Replaces the body content. No effect while collapsed -- the
+            // body isn't sent to the client until expanded.
             Expansion& setContent(lumina::core::VNode content);
 
             bool isExpanded() const { return expanded; }
@@ -36,14 +34,12 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Registers `handler` for `eventName` on this section's own
-            // id -- see Button::on()'s doc comment for the full
-            // explanation.
+            // id -- see Button::on()'s doc comment.
             Expansion& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

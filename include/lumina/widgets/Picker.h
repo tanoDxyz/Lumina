@@ -14,14 +14,13 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A dropdown/select widget: one value chosen out of a fixed list of
+    // A dropdown/select widget: one value chosen from a fixed list of
     // options. Renders to a <select> with one <option> per entry; the
-    // option matching the current selection gets the `selected` attribute.
+    // option matching the current selection gets `selected`.
     //
-    // Like Button, carries a data-lumina-event attribute ("change" here)
-    // so the client -> server event-reporting flow can route selection
-    // changes back to a server-side handler (see Server::onMessage/
-    // EventRouter).
+    // Like Button, carries a data-lumina-event="change" attribute so
+    // client -> server event reporting can route selection changes to a
+    // handler (see Server::onMessage/EventRouter).
     class Picker {
         public:
             // Each option is a (value, label) pair: `value` is what gets
@@ -38,13 +37,12 @@ namespace lumina::widgets {
             const std::string& getSelectedValue() const { return selectedValue; }
             const std::vector<Option>& getOptions() const { return options; }
 
-            // Changes the current selection. Does not validate that `value`
-            // matches one of the configured options -- an unmatched value
-            // simply renders with no option marked `selected`. Returns
-            // *this so it chains with this class's other setters.
+            // Changes the current selection. Doesn't validate that `value`
+            // matches a configured option -- an unmatched value just
+            // renders with none marked `selected`.
             Picker& setSelectedValue(std::string value);
 
-            // Replaces the full option list. Returns *this.
+            // Replaces the full option list.
             Picker& setOptions(std::vector<Option> newOptions);
 
             // This picker's visual properties -- see lumina::style::Style.

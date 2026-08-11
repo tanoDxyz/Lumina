@@ -1,6 +1,9 @@
 #include "lumina/config/ServerConfig.hpp"
 
+#include "lumina/net/IpFilter.hpp"
+
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 
 namespace lumina::config {
@@ -23,6 +26,14 @@ void ServerConfig::validate() const {
     if (maxUploadBytes == 0) {
         throw std::invalid_argument("maxUploadBytes must be positive");
     }
+    for (const auto& rule : allowedRemoteAddresses) {
+        if (!lumina::net::isValidRule(rule)) {
+            throw std::invalid_argument(
+                "allowedRemoteAddresses entry '" + rule +
+                "' looks like a CIDR range but isn't a valid one (expected "
+                "\"a.b.c.d/0\"-\"a.b.c.d/32\")");
+        }
+    }
 }
 
 bool ServerConfig::resolveSsl(bool builtWithTls, std::string& reasonIfDisabled) const {
@@ -40,12 +51,15 @@ bool ServerConfig::resolveSsl(bool builtWithTls, std::string& reasonIfDisabled) 
         reasonIfDisabled = "ssl.certFile/keyFile not set";
         return false;
     }
-    if (!std::filesystem::exists(ssl.certFile)) {
-        reasonIfDisabled = "certFile not found: " + ssl.certFile;
+    // Opening the file (not just exists()) catches a cert/key that
+    // exists but isn't readable -- e.g. wrong permissions -- before it
+    // fails later inside OpenSSL with a less obvious error.
+    if (!std::ifstream(ssl.certFile).is_open()) {
+        reasonIfDisabled = "certFile not found or not readable: " + ssl.certFile;
         return false;
     }
-    if (!std::filesystem::exists(ssl.keyFile)) {
-        reasonIfDisabled = "keyFile not found: " + ssl.keyFile;
+    if (!std::ifstream(ssl.keyFile).is_open()) {
+        reasonIfDisabled = "keyFile not found or not readable: " + ssl.keyFile;
         return false;
     }
     return true;

@@ -1,18 +1,14 @@
 // Chart: all three chart kinds (Line, Bar, Pie) over one shared,
 // live-mutating dataset -- Buttons that add/remove/regenerate data points,
-// with every chart re-rendering through the normal diff/patch pipeline on
-// each change. Same shape as button_example.cpp (see that file's own top
-// comment for the general pattern every widget-gallery example follows):
-// runChartDsl() and runChartExplicit() build and serve the identical app
-// two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
-// support/ExampleCli.h.
+// with every chart re-rendering through the normal diff/patch pipeline.
+// Like every widget example: runChartDsl()/runChartExplicit() build and
+// serve the same app two ways, picked by main() via `--style=dsl|explicit`
+// (default: dsl) through support/ExampleCli.h.
 //
-// The point this example is really making: a Chart is *plain SVG markup
-// generated server-side* (see Chart.h's own doc comment for why it's not
-// a client-side charting library), so "the data changed" is the exact same
-// State<T> -> rebuild -> diffTrees -> patch round trip every other widget
-// here uses. Nothing chart-specific exists anywhere in the client.
+// The point: a Chart is plain SVG markup generated server-side (see
+// Chart.h), so "the data changed" is the same State<T> -> rebuild ->
+// diffTrees -> patch round trip every other widget uses. Nothing
+// chart-specific exists in the client.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -58,25 +54,18 @@ namespace {
         return 20.0 + static_cast<double>((index * 37 + seed * 53) % 80);
     }
 
-    // Builder DSL version: a bare `Widget(...)` statement, written inside
-    // Column/Row's body lambda, attaches itself as a child automatically
-    // -- no `.addChild()` call anywhere below. See lumina/core/Builder.h
-    // for the mechanism, and its own @warning for the one sharp edge (a
-    // *named* local registers when it goes out of scope, not at the line
-    // it's declared) worth knowing before reaching for this on a bigger
-    // tree.
+    // Builder DSL version: a bare `Widget(...)` statement inside
+    // Column/Row's body lambda attaches itself as a child automatically --
+    // no `.addChild()` below. See lumina/core/Builder.h for the mechanism.
     int runChartDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
         lumina::core::State<std::vector<double>> revenue(std::vector<double>{45, 62, 38, 71, 55, 80});
         lumina::core::State<int> seed(0);
 
-        // Called fresh on every render -- there's no persistent widget
-        // tree anywhere, just plain C++ describing what the page should
-        // look like *right now* (see State<T>'s own doc comment for why
-        // that's the model everywhere in Lumina, not just here). Every
-        // chart below is rebuilt from `revenue` on each call, which is
-        // exactly what makes a data change show up on screen.
+        // Called fresh on every render -- no persistent widget tree, just
+        // plain C++ describing what the page looks like right now. Every
+        // chart below rebuilds from `revenue` each call.
         auto buildUi = [&] {
             return Column(ColumnProps{.id = "app-root", .gap = 16}, [&] {
                 Label("chart-status", "Data points: " + std::to_string(revenue.get().size()));
@@ -128,14 +117,11 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Server::renderOn() (see its own doc comment in Server.hpp) folds
-        // "re-render on either state changing, and also on every
-        // connection open/close" into one call -- equivalent to the
-        // explicit subscribe()+onConnectionsChanged() pair spelled out by
-        // hand in button_example.cpp (examples/button_example.cpp), which
-        // remains the from-scratch reference for what this convenience
-        // actually does under the hood. Two states here, hence two
-        // arguments -- it's variadic.
+        // renderOn() folds "re-render on either state changing, plus on
+        // every connection open/close" into one call -- see
+        // button_example.cpp for the explicit subscribe()+
+        // onConnectionsChanged() pair this replaces. Variadic: two states
+        // here, hence two arguments.
         server.renderOn(buildUi, revenue, seed);
 
         server.runWithSignalHandling();
@@ -211,8 +197,6 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Identical wiring to runChartDsl() above -- see its own comment
-        // for what Server::renderOn() actually does under the hood.
         server.renderOn(buildUi, revenue, seed);
 
         server.runWithSignalHandling();

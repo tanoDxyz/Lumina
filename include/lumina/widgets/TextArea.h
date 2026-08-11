@@ -12,11 +12,9 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A multi-line text field. Renders to <textarea>. Same "change", not
-    // "input", event timing as TextInput, and the same VNode::setOwnValue
-    // opt-in to patch-in-place rather than replace-on-any-change -- see
-    // TextInput's doc comment for the full explanation and its remaining
-    // caveat.
+    // A multi-line text field. Renders to <textarea>. Same "change" event
+    // timing and setOwnValue patch-in-place behavior as TextInput -- see
+    // its doc comment for details and caveats.
     class TextArea {
         public:
             TextArea(std::string id, std::string value = {}, int rows = 4);

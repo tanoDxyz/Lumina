@@ -19,23 +19,18 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode ProgressBar::build() const {
-        // "var(--lumina-primary)" as a literal fallback string, not
-        // "currentColor" -- resolves through the CSS custom property
-        // www/index.html defines for exactly this (see its own header
-        // comment), so an unstyled ProgressBar's fill reads as the real
-        // themed accent color and adapts to light/dark, rather than
-        // whatever this element's inherited text color happens to be.
+        // "var(--lumina-primary)", not "currentColor" -- resolves through
+        // the CSS custom property www/index.html defines, so an unstyled
+        // fill reads as the real themed accent color and adapts to
+        // light/dark.
         const std::string fillColor = visualStyle.textColor ? visualStyle.textColor->toCss() : "var(--lumina-primary)";
 
         // Structural declarations (position/overflow/height) are appended
-        // *after* toCss()'s general output, same ordering rationale as
-        // Spinner::build() -- last declaration wins the cascade, so these
-        // always take effect regardless of what toCss() already emitted.
-        // The track's own background/corner-radius only get a default
-        // here if the caller didn't already set one via style() -- unlike
-        // Spinner's ring, which always overrides border/radius outright.
-        // Same var()-not-hardcoded-rgba reasoning as fillColor above for
-        // the track's own background.
+        // after toCss()'s output -- last declaration wins the cascade, so
+        // these always take effect. Track background/corner-radius only
+        // get a default if the caller didn't already set one via style(),
+        // unlike Spinner's ring which always overrides. Same
+        // var()-not-hardcoded reasoning as fillColor above.
         std::string css = lumina::style::toCss(visualStyle);
         css += std::format("position:relative;overflow:hidden;height:{}px;", heightPx);
         if (!visualStyle.background) {

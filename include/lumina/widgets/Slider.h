@@ -12,11 +12,9 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A range slider. Renders to <input type="range">. Reports its numeric
-    // value as a string on change -- handlers parse it themselves (e.g.
-    // via std::stod), the same way NumberInput's value works. Also opts
-    // into VNode::setOwnValue's patch-in-place behavior, same as
-    // TextInput -- see its doc comment.
+    // A range slider. Renders to <input type="range">. Reports its value
+    // as a string on change -- handlers parse it (e.g. std::stod). Uses
+    // VNode::setOwnValue for patch-in-place updates, like TextInput.
     class Slider {
         public:
             Slider(std::string id, double min, double max, double value, double step = 1.0);
@@ -35,9 +33,8 @@ namespace lumina::widgets {
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Registers `handler` for `eventName` on this slider's own id
-            // with whatever Server is currently running -- see
-            // Button::on()'s doc comment for the full explanation.
+            // Registers `handler` for `eventName` on this slider's id --
+            // see Button::on()'s doc comment.
             Slider& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

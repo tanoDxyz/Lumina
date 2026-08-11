@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <thread>
 #include <vector>
 
 using lumina::core::State;
@@ -99,6 +100,31 @@ namespace {
         int value = 0;
     };
 } // namespace
+
+TEST_CASE("State: concurrent update() calls don't lose increments", "[state]") {
+    // Regression test for a real race: update() used to read the current
+    // value and compute the new one under one lock, then call set() which
+    // re-locked separately -- two concurrent update() calls could both
+    // read the same stale value, compute the same "new" value, and the
+    // second set() would then see no change and skip, silently losing an
+    // increment. update() now does the whole read-compute-write in one
+    // critical section, so every increment counts.
+    State<int> counter(0);
+    constexpr int threadCount = 8;
+    constexpr int incrementsPerThread = 500;
+
+    std::vector<std::thread> threads;
+    for (int i = 0; i < threadCount; ++i) {
+        threads.emplace_back([&counter] {
+            for (int j = 0; j < incrementsPerThread; ++j) {
+                counter.update([](int v) { return v + 1; });
+            }
+        });
+    }
+    for (auto& t : threads) t.join();
+
+    CHECK(counter.get() == threadCount * incrementsPerThread);
+}
 
 TEST_CASE("State: a type without operator== always notifies (fallback, unchanged behavior)", "[state]") {
     State<NoEquality> s(NoEquality{5});

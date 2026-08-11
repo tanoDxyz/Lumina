@@ -24,9 +24,8 @@ namespace lumina::widgets {
 
     lumina::core::VNode Breadcrumb::build() const {
         // `nullptr` stands in for the collapsed-middle ellipsis marker,
-        // so the render loop below only has one shape to walk regardless
-        // of whether truncation kicked in -- see this class's own doc
-        // comment for exactly which segments survive it.
+        // so the render loop below has one shape to walk regardless of
+        // whether truncation kicked in.
         std::vector<const Segment*> items;
         const bool truncated = static_cast<int>(segments.size()) > maxVisible;
         if (truncated) {
@@ -42,11 +41,9 @@ namespace lumina::widgets {
             }
         }
 
-        // Structural look lives inline here (not in www/index.html),
-        // same "baseCss" approach Badge/Divider take -- only the one
-        // thing inline style genuinely can't express (the link's hover
-        // underline) lives in a real CSS rule instead, see
-        // www/index.html's own `.lumina-breadcrumb-link:hover`.
+        // Structural look lives inline here, same as Badge/Divider --
+        // only the hover underline (which inline style can't express)
+        // lives in a real CSS rule (`.lumina-breadcrumb-link:hover`).
         std::string inner;
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (i > 0) {
@@ -60,7 +57,7 @@ namespace lumina::widgets {
             const bool isCurrent = i + 1 == items.size();
             if (isCurrent) {
                 // The page the reader is already on -- plain text, not a
-                // link back to itself (see this class's own doc comment).
+                // link back to itself.
                 inner += "<span style=\"font-weight:600;\">" + lumina::core::escapeHtml(segment.label) + "</span>";
             } else {
                 inner += "<button type=\"button\" class=\"lumina-breadcrumb-link\" value=\"" +

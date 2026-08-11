@@ -22,20 +22,15 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Tabs::build() const {
-        // Header: one button per tab, active one visually distinguished.
-        // Not individually keyed per-button the way the panel below is --
-        // the whole header is small and changes together (which button
-        // looks "active") on every switch anyway, so there's no
-        // efficiency to gain from finer-grained keys here.
+        // Header: one button per tab. Not individually keyed -- the whole
+        // header is small and changes together on every switch, so
+        // per-button keys wouldn't help.
         //
-        // The active/inactive look itself is no longer an inline
-        // border-bottom -- it's the .lumina-tab-btn/.lumina-tab-btn-active
-        // classes (see www/index.html), a real macOS-style segmented
-        // control (rounded track, active tab riding on top as its own
-        // pill) that a border-bottom-on-inline-style could never express.
-        // Each button's own inline style is now just a neutral reset
-        // (cursor/border/background/font/color), leaving background,
-        // color, font-weight, and radius entirely to those two classes.
+        // Active/inactive look comes from the .lumina-tab-btn /
+        // .lumina-tab-btn-active classes (see www/index.html), a
+        // segmented-control style. Each button's inline style is just a
+        // neutral reset; background, color, weight, and radius come from
+        // those classes.
         std::string headerHtml = "<div id=\"" + id + "-header\" class=\"lumina-tabs-header\">";
         for (const auto& tab : tabs) {
             const bool active = tab.tabId == activeTabId;
@@ -49,11 +44,10 @@ namespace lumina::widgets {
         headerHtml += "</div>";
         lumina::core::VNode header(id + "-header", headerHtml);
 
-        // Panel: wraps whichever tab's content is currently active. Its
-        // own id never changes across switches -- only its *child* (the
-        // active tab's content, keyed by that tab's own id) does, so a
-        // switch diffs as one RemoveChildOp + one AddChildOp scoped to
-        // the panel, not a replace of this whole widget.
+        // Panel: wraps the active tab's content. Its own id never changes
+        // -- only its child does -- so a switch diffs as one
+        // RemoveChildOp + one AddChildOp scoped to the panel, not a
+        // full-widget replace.
         const std::string panelId = id + "-panel";
         lumina::core::VNode panel(panelId, {});
         std::string panelHtml = "<div id=\"" + panelId + "\" style=\"padding-top:8px;\">";

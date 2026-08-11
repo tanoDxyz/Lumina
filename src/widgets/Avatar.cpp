@@ -23,15 +23,12 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Avatar::build() const {
-        // Shape (size, roundness, centering) is per-instance -- computed
-        // here from sizePx, same as always. Color is not: an unstyled
-        // Avatar's background used to be a hardcoded gray blob regardless
-        // of theme; that fallback now lives in the .lumina-avatar
-        // stylesheet rule (www/index.html) instead, as a real gradient
-        // that adapts to light/dark -- so nothing here needs to check
-        // `visualStyle.background` anymore. A caller who *does* set one
-        // still wins outright, same as before: it lands in `css` below via
-        // toCss(), and inline style always beats the class rule.
+        // Shape (size, roundness, centering) is computed here from
+        // sizePx. Color is not: an unstyled Avatar's background comes
+        // from the .lumina-avatar stylesheet rule (www/index.html), a
+        // gradient that adapts to light/dark. A caller who sets
+        // `visualStyle.background` still wins, since inline style always
+        // beats the class rule.
         std::string css = lumina::style::toCss(visualStyle);
         css += std::format(
             "width:{}px;height:{}px;border-radius:50%;display:flex;align-items:center;"

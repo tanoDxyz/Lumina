@@ -13,28 +13,19 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A tab strip with one visible panel at a time. Server-driven, same
-    // philosophy as everything else in Lumina: clicking a tab reports back
-    // to the server (a "click" event, same channel as a Button), the
-    // server updates which tab is active and re-renders, and only the
-    // active tab's content is ever sent to the client -- switching tabs is
-    // a round trip, not an instant client-side toggle. See main.cpp for
-    // the wiring (a State<std::string> holding the active tab id).
+    // A tab strip with one visible panel at a time. Server-driven: clicking
+    // a tab sends a "click" event, the server updates the active tab and
+    // re-renders, and only the active tab's content is sent to the client
+    // -- switching tabs is a round trip, not a client-side toggle.
     //
-    // Tab headers render as <button value="tabId" data-lumina-event=
-    // "click" data-lumina-target="thisTabsId">, reusing the exact
-    // mechanism RadioGroup already established for "many elements, one
-    // logical target, the clicked one's own value is what matters" --
-    // see RadioGroup's doc comment. No client-side changes were needed to
-    // support this.
+    // Tab headers render as <button value="tabId" data-lumina-event="click"
+    // data-lumina-target="thisTabsId">, the same shared-target pattern
+    // RadioGroup uses.
     //
-    // Structurally, the header row and the active panel are two separate
-    // children of this widget's own VNode, each with a stable id
-    // ("{id}-header", "{id}-panel") that never changes across tab
-    // switches -- only the panel's *own child* (the active tab's content,
-    // keyed by that tab's id) changes identity when the active tab
-    // changes, so the diff engine sees a clean remove-old-content/add-
-    // new-content pair scoped to the panel, not a full-widget replace.
+    // The header row and the active panel are two separate children with
+    // stable ids ("{id}-header", "{id}-panel"). Only the panel's child (the
+    // active tab's content) changes identity on switch, so the diff engine
+    // sees a scoped remove/add pair, not a full-widget replace.
     class Tabs {
         public:
             Tabs(std::string id, std::string activeTabId);
@@ -42,11 +33,9 @@ namespace lumina::widgets {
             // See Button::~Button()'s doc comment -- same mechanism.
             ~Tabs();
 
-            // Registers a tab. `content` is only ever sent to the client
-            // while this tab is the active one -- an inactive tab's
-            // content isn't held anywhere client-side to swap back in
-            // instantly; switching back re-fetches it via the normal
-            // server round trip.
+            // Registers a tab. `content` is only sent to the client while
+            // this tab is active; switching back re-fetches it from the
+            // server.
             Tabs& addTab(std::string tabId, std::string label, lumina::core::VNode content);
 
             const std::string& getActiveTabId() const { return activeTabId; }
@@ -59,11 +48,9 @@ namespace lumina::widgets {
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Registers `handler` for `eventName` on this tab strip's own
-            // id -- see Button::on()'s doc comment for the full
-            // explanation. Every tab header reports its own tabId as the
-            // value against this same id (see the class doc comment
-            // above), so one .onClick() covers however many tabs exist.
+            // Registers `handler` for `eventName` on this tab strip's id.
+            // Every tab header reports its own tabId as the value, so one
+            // .onClick() covers every tab.
             Tabs& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

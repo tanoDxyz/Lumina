@@ -17,22 +17,12 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Spinner::build() const {
-        // style().border, if set, becomes the ring's track color/thickness;
-        // style().textColor, if set, becomes the spinning highlight. Both
-        // fall back to sensible defaults. The ring/animation declarations
-        // are appended *after* toCss()'s general output (padding, margin,
-        // background, etc. all still apply if the caller set them) so they
-        // win the CSS cascade regardless of whatever border/corner-radius
-        // toCss() may have already emitted from the same Style object --
-        // last declaration of a given property wins in inline CSS.
+        // style().border sets the ring's track color/thickness;
+        // style().textColor sets the spinning highlight; both fall back
+        // to defaults. Appended after toCss()'s output so these win the
+        // cascade (last declaration wins in inline CSS). Falls back to
         // var(--lumina-border)/var(--lumina-primary), not a hardcoded
-        // rgba()/currentColor -- same reasoning as ProgressBar::build()'s
-        // matching fallbacks: resolves through www/index.html's own CSS
-        // custom properties, so an unstyled Spinner's ring/highlight are
-        // real themed colors that adapt to light/dark instead of a fixed
-        // guess (the old rgba(255,255,255,0.2) track was tuned for a dark
-        // background specifically and read as barely-visible on a light
-        // one).
+        // color, so it adapts to light/dark themes.
         const float borderWidth = visualStyle.border ? visualStyle.border->width : 2.0f;
         const std::string trackColor =
             visualStyle.border ? visualStyle.border->color.toCss() : "var(--lumina-border)";

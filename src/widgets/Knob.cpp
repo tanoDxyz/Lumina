@@ -25,28 +25,20 @@ namespace lumina::widgets {
             double y;
         };
 
-        // `clockDeg`: 0 = 12 o'clock (top), positive = clockwise -- the
-        // convention this whole widget (drag input and rendering both)
-        // uses, since it's how a person actually thinks about a knob's
-        // position ("turned most of the way right"), not how SVG/math
-        // angles are conventionally measured. Converts to standard math
-        // radians (0 = +x/right, counterclockwise positive) internally,
-        // then flips the y term the same way Gauge.cpp's own pointOnArc
-        // does, for the same reason: SVG's y grows downward, math's
-        // convention assumes it grows upward.
+        // `clockDeg`: 0 = 12 o'clock (top), positive = clockwise -- how a
+        // person thinks about a knob's position, not how SVG/math angles
+        // are conventionally measured. Converts to standard math radians
+        // internally, then flips the y term (like Gauge.cpp's
+        // pointOnArc) since SVG's y grows downward.
         Point pointAtClockAngle(double cx, double cy, double r, double clockDeg) {
             const double mathRad = (90.0 - clockDeg) * std::numbers::pi / 180.0;
             return {cx + r * std::cos(mathRad), cy - r * std::sin(mathRad)};
         }
 
-        // One stroked arc from `fromClockDeg` to `toClockDeg` (always
-        // sweeping clockwise, i.e. `toClockDeg >= fromClockDeg` by the
-        // time this is called -- see build()'s own call site). Unlike
-        // Gauge's own arcSegment, a knob's sweep can genuinely exceed 180
-        // degrees (up to the full 270-degree range), so this computes a
-        // real large-arc-flag rather than Gauge's "nudge just under 180
-        // and always use flag 0" shortcut, which only worked because
-        // Gauge's sweep never exceeds a semicircle.
+        // One stroked arc, always sweeping clockwise (toClockDeg >=
+        // fromClockDeg). Unlike Gauge's arcSegment, a knob's sweep can
+        // exceed 180 degrees, so this computes a real large-arc-flag
+        // instead of Gauge's under-180 shortcut.
         std::string arcPath(double cx, double cy, double r, double fromClockDeg, double toClockDeg,
                              const std::string& color, double strokeWidth, double opacity = 1.0) {
             const Point start = pointAtClockAngle(cx, cy, r, fromClockDeg);
@@ -79,19 +71,16 @@ namespace lumina::widgets {
                                           double max) {
         const double cx = widthPx / 2.0;
         const double cy = heightPx / 2.0;
-        // atan2 in standard math convention -- see pointAtClockAngle's
-        // own doc comment for why `-(y - cy)`, not `y - cy`.
+        // atan2 in math convention -- see pointAtClockAngle for why it's
+        // `-(y - cy)`, not `y - cy`.
         const double mathRad = std::atan2(-(y - cy), x - cx);
         double clockDeg = 90.0 - mathRad * 180.0 / std::numbers::pi;
-        // Normalize into (-180, 180] before clamping to the drag range --
-        // atan2's own range is already (-180, 180] in math terms, but the
-        // 90-degree rotation above can push it just outside that window.
+        // Normalize into (-180, 180] -- the 90-degree rotation above can
+        // push the angle just outside atan2's own range.
         while (clockDeg > 180.0) clockDeg -= 360.0;
         while (clockDeg <= -180.0) clockDeg += 360.0;
-        // The 90-degree dead zone at the bottom (past +135 or before
-        // -135) clamps to whichever end is nearer -- see this class's
-        // own top comment for why that's the desired behavior, not a
-        // wraparound.
+        // Dead zone past +-135 clamps to the nearer end (see class
+        // comment) rather than wrapping.
         const double clamped = std::clamp(clockDeg, kMinClockDeg, kMaxClockDeg);
         const double fraction = (clamped - kMinClockDeg) / kSweepDeg;
         return min + fraction * (max - min);
@@ -114,37 +103,26 @@ namespace lumina::widgets {
             "xmlns=\"http://www.w3.org/2000/svg\" data-lumina-drag=\"1\"",
             id, num(widthPx), num(heightPx), num(widthPx), num(heightPx));
         // touch-action:none stops a touch drag from also scrolling the
-        // page underneath it -- without it, a touchscreen's default
-        // scroll gesture competes with pointermove for the same
-        // gesture, and the browser is free to hand it to scrolling
-        // instead (see www/index.html's own pointer-drag doc comment for
-        // why this is the one widget in this catalog that needs it).
+        // page underneath it -- without it, the browser may hand the
+        // gesture to scrolling instead of pointermove.
         std::string css = "touch-action:none;cursor:grab;" + lumina::style::toCss(visualStyle);
         svg += " style=\"" + lumina::core::escapeHtml(css) + "\"";
         svg += customAttributes.toHtml() + ">";
 
-        // Invisible hit area, drawn first (so it sits under everything
-        // else) and filled `transparent` rather than `none`: every other
-        // shape in this SVG (the track, the value arc, the needle) has
-        // `fill="none"`, which under SVG's default `pointer-events:
-        // visiblePainted` means only their *stroked outlines* are
-        // clickable/draggable -- the knob's own face, everywhere not
-        // directly on a thin stroke line, would otherwise silently not
-        // respond to a pointerdown at all. `fill="transparent"` still
-        // counts as "painted" for hit-testing purposes (unlike `none`),
-        // so this one shape makes the whole face draggable. Slightly
-        // larger than the visible track (no kSidePad subtracted) --
-        // deliberately a bit more forgiving than the visible ring, the
-        // same "bigger invisible hit target than the visible art" a
-        // touch-friendly control usually wants.
+        // Invisible hit area, drawn first so it sits under everything
+        // else. Filled `transparent`, not `none`: the other shapes here
+        // use `fill="none"`, which under SVG's default pointer-events
+        // makes only their stroked outlines clickable -- without this,
+        // the knob's face wouldn't respond to a pointerdown except
+        // directly on a thin stroke line. Slightly larger than the
+        // visible track for a more forgiving touch target.
         svg += std::format(
             "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"transparent\"/>", num(cx), num(cy),
             num(std::min(widthPx, heightPx) / 2.0));
 
-        // Track: a faint full circle -- the knob's own visual body reads
-        // as round even though only the 270-degree range starting at
-        // kMinClockDeg is actually draggable (the bottom 90 degrees is a
-        // dead zone, not a missing piece of the circle).
+        // Track: a faint full circle -- reads as round even though only
+        // 270 degrees are actually draggable; the bottom 90 is a dead
+        // zone, not a gap.
         svg += std::format(
             "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"currentColor\" stroke-opacity=\"0.15\" "
             "stroke-width=\"{}\"/>",
@@ -154,9 +132,8 @@ namespace lumina::widgets {
         // the current value.
         svg += arcPath(cx, cy, radius, kMinClockDeg, valueClockDeg, "currentColor", kStrokeWidth);
 
-        // Needle: a short radial tick near the rim at the current angle,
-        // the same "a physical knob has a painted indicator line" visual
-        // Gauge's own needle borrows from a speedometer.
+        // Needle: a short tick near the rim at the current angle, like a
+        // physical knob's indicator line.
         const Point tickOuter = pointAtClockAngle(cx, cy, radius, valueClockDeg);
         const Point tickInner = pointAtClockAngle(cx, cy, radius * 0.45, valueClockDeg);
         svg += std::format(

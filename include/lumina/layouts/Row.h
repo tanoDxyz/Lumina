@@ -15,95 +15,74 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::layouts {
-    // Designated-initializer construction props for Row's builder-body
-    // constructor overload below -- deliberately a plain aggregate (no
-    // constructor, no private members), since that's what makes
-    // `RowProps{.id = "controls", .gap = 12}` valid C++20 designated-
-    // initializer syntax at all. Only the handful of properties common
-    // enough to want set up front are here; everything else (background,
-    // padding, alignItems, ...) is still reachable via .style() after
-    // construction, same as always.
+    // Designated-initializer props for Row's builder-body constructor
+    // below -- a plain aggregate so `RowProps{.id = "controls", .gap = 12}`
+    // works. Only the common up-front properties are here; the rest
+    // (background, padding, alignItems, ...) is reachable via .style()
+    // after construction.
     struct RowProps {
         std::string id;
         bool reverse = false;
         std::optional<float> gap;
     };
 
-    // A horizontal layout container: arranges its children left-to-right
-    // via CSS flexbox.
+    // A horizontal layout container: arranges children left-to-right via
+    // CSS flexbox.
     //
-    // Row holds pre-built VNodes, not widgets themselves -- it only knows
-    // how to arrange already-rendered nodes (e.g. the result of calling
-    // Button::build()), the same way a layout in most UI frameworks
-    // composes child views rather than knowing how to render arbitrary
-    // widget types itself.
+    // Row holds pre-built VNodes, not widgets -- it arranges already-
+    // rendered nodes (e.g. the result of Button::build()), same as most
+    // UI frameworks' layout types.
     class Row : public lumina::core::ChildRegistrar {
         public:
-            // `reverse` emits `flex-direction:row-reverse` instead of
-            // `row` -- children render right-to-left in source order
-            // rather than left-to-right. A constructor flag, not a Style
-            // field: direction is already owned structurally by "Row vs
-            // Column," so this just covers the one remaining CSS
-            // flex-direction variant that choice alone can't express.
+            // `reverse` emits `flex-direction:row-reverse` -- children
+            // render right-to-left. A constructor flag, not a Style field,
+            // since direction is already owned by "Row vs Column."
             explicit Row(std::string id, bool reverse = false);
 
-            // The builder-body form: children constructed inside `body`
-            // attach themselves automatically -- no explicit addChild()
-            // needed -- as long as each is a bare temporary statement,
-            // e.g.:
+            // Builder-body form: children constructed inside `body`
+            // attach automatically -- no explicit addChild() needed -- as
+            // long as each is a bare temporary statement, e.g.:
             //
             //   Row row(RowProps{.id = "controls", .gap = 12}, [] {
             //       Button("inc-btn", "Increment");
             //       Picker("mode-picker", {{"a", "Mode A"}}, "a");
             //   });
             //
-            // Mechanically: this constructor pushes itself as the
-            // "current parent" (see lumina::core::BuilderScope) for the
-            // duration of `body`, and every widget's destructor -- which
-            // runs when a bare-temporary statement like `Button(...);`
-            // ends, *after* any fluent .setX() calls on it have already
-            // run -- registers its own build() output with whatever
-            // parent is current at that moment. See Builder.h's own doc
-            // comments for the full mechanism and its scope limits.
+            // Mechanically: pushes itself as "current parent" (see
+            // lumina::core::BuilderScope) for the duration of `body`; each
+            // widget's destructor then registers its build() output with
+            // whatever parent is current. See Builder.h for the full
+            // mechanism and its limits.
             Row(RowProps props, std::function<void()> body);
 
-            // Registers this row's own build() output with whatever
-            // *enclosing* builder scope is active when this Row itself
-            // goes out of scope -- what lets a Row be nested inside
-            // another Row/Column/Card's builder body as just another bare
-            // statement, the same as any leaf widget. A no-op outside any
-            // active scope, so this is fully safe for a Row built (and
-            // kept alive) the traditional, explicit way too.
+            // Registers this row's build() output with the enclosing
+            // builder scope, if any -- lets a Row nest inside another
+            // Row/Column/Card's builder body like any leaf widget. No-op
+            // outside an active scope.
             ~Row() override;
 
             const std::string& getId() const { return id; }
             const std::vector<lumina::core::VNode>& getChildren() const { return children; }
 
-            // Appends `child` to this row and returns *this so calls can be
-            // chained: row.addChild(a.build()).addChild(b.build()).
+            // Appends `child`, returns *this for chaining:
+            // row.addChild(a.build()).addChild(b.build()).
             Row& addChild(lumina::core::VNode child);
 
-            // ChildRegistrar: routes a builder-body child to the same
-            // storage addChild() uses -- see the Props+body constructor
-            // above.
+            // ChildRegistrar: routes a builder-body child to addChild().
             void registerChild(lumina::core::VNode child) override { addChild(std::move(child)); }
 
             // This row's visual properties -- see lumina::style::Style.
-            // `gap`/`alignItems`/`justifyContent` are the ones that
-            // actually matter for a flex container; the rest (background,
-            // border, padding...) apply too, exactly like any other
-            // styled element.
+            // `gap`/`alignItems`/`justifyContent` matter most for a flex
+            // container; the rest apply too, like any styled element.
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Produces the VNode for this row: a <div> laid out as a flex
-            // row, whose output is the concatenation of every child's
-            // output in the order they were added.
+            // Produces the VNode: a <div> as a flex row, containing every
+            // child's output in the order added.
             lumina::core::VNode build() const;
 
         private:

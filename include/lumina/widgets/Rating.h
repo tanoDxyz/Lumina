@@ -12,27 +12,18 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A click-to-set star rating -- `maxStars` buttons, filled up to the
-    // current `value`, reporting which star was clicked the same
-    // "<button value=N> sharing one target id" way Tabs/RadioGroup do
-    // (see Tabs.h's own doc comment for the mechanism).
+    // A click-to-set star rating -- `maxStars` buttons, filled up to
+    // `value`. Reports which star was clicked, same shared-target-id
+    // pattern as Tabs/RadioGroup.
     //
-    // Hover preview -- seeing stars 1..K light up while hovering star K,
-    // before committing to a click -- is free, real CSS (:hover plus a
-    // general-sibling-combinator trick, see www/index.html's
-    // `.lumina-rating-star` rules), not anything server-rendered: no
-    // round trip happens until an actual click reports a new value. This
-    // is the same "a real :hover/@keyframes rule inline style can't
-    // express" reasoning Tooltip's show/hide and Spinner's animation
-    // already rely on.
+    // Hover preview (stars 1..K light up on hovering star K) is pure CSS
+    // (see www/index.html's `.lumina-rating-star` rules) -- no round trip
+    // until an actual click.
     class Rating {
         public:
-            // `value` is expected in [0, maxStars] -- 0 means "no rating
-            // set yet," rendering every star unfilled. An out-of-range
-            // value is a caller mistake (same trust level as ProgressBar's
-            // own unclamped input) but rendering still clamps which stars
-            // look filled so a stray value can't fill a star that isn't
-            // there or leave the display looking inconsistent.
+            // `value` is expected in [0, maxStars]; 0 means no rating set.
+            // Out-of-range values aren't validated, but rendering clamps
+            // which stars show as filled.
             explicit Rating(std::string id, int value = 0, int maxStars = 5);
 
             // See Chart::~Chart()'s doc comment -- same builder-DSL
@@ -56,11 +47,9 @@ namespace lumina::widgets {
                 return *this;
             }
 
-            // Fired when a star is clicked; `value` is that star's
-            // 1-based position ("1".."maxStars") -- the application sets
-            // its own State<int> to whatever `std::stoi(value)` gives,
-            // same as any other click-reports-a-value widget in this
-            // catalog.
+            // Fired when a star is clicked; `value` is its 1-based
+            // position ("1".."maxStars"). Handlers typically std::stoi it
+            // into a State<int>.
             Rating& onClick(lumina::core::EventRouter::Handler handler) {
                 return on("click", std::move(handler));
             }

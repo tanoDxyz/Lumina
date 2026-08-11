@@ -1,23 +1,14 @@
 // Splitter: two panes with a draggable handle between them -- one
-// State<double> (the split ratio) driving the layout, plus a real,
-// ordinary interactive widget in *each* pane (a Button+Label counter on
-// the left, a Slider+Label on the right) so it's obvious panes hold
-// actual widget trees, not placeholder text, and that they keep working
-// -- clicking, dragging the slider -- while the pane around them resizes
-// live. The second widget built on the pointer-drag primitive (see
-// Knob.h's own top comment for the first, and www/index.html's own doc
-// comment on data-lumina-drag for the primitive itself). Same shape as
-// button_example.cpp's own top comment describes for every widget-gallery
-// example: runSplitterDsl() and runSplitterExplicit() build and serve the
-// identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
-// support/ExampleCli.h.
+// State<double> (the split ratio), plus a real interactive widget in each
+// pane (a Button+Label counter on the left, a Slider+Label on the right)
+// to prove panes hold actual widget trees that keep working while the
+// pane around them resizes live. Like every widget example:
+// runSplitterDsl()/runSplitterExplicit() build and serve the same app two
+// ways, picked by main() via `--style=dsl|explicit` (default: dsl)
+// through support/ExampleCli.h.
 //
-// Drag the divider in the browser -- both panes resize live while
-// dragging (see onDrag() below), not just on release. Wired to both
-// "drag" and "dragend" -- same shape knob_example.cpp uses, safe here
-// because ratioForPosition() is absolute (see its own doc comment),
-// unlike an increment-on-current-ratio formula would be.
+// Drag the divider -- both panes resize live while dragging, not just on
+// release.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -106,35 +97,22 @@ namespace {
         lumina::core::State<int> clickCount(0);
         lumina::core::State<double> sliderValue(50.0);
 
-        // Wired to both "drag" (continuous, throttled client-side -- see
-        // www/index.html's own doc comment) and "dragend" (the final
-        // position, guaranteed to arrive even if it lands inside a
-        // throttle window that would have swallowed a "drag" report) so
-        // the committed ratio is always accurate at the end of a
-        // gesture, not just approximately so -- same reasoning
-        // knob_example.cpp uses, safe here for the same reason it's safe
-        // there: ratioForPosition() is absolute, not incremental.
+        // Wired to both "drag" (continuous, throttled) and "dragend" (the
+        // final position, guaranteed to arrive even inside a throttle
+        // window) so the committed ratio is always accurate -- safe
+        // because ratioForPosition() is absolute, not incremental.
         auto handleDrag = [&ratio](const std::string& payload) {
             const auto [x, y] = parseXY(payload);
             ratio.set(Splitter::ratioForPosition(x, kSplitterWidth, 0.1, 0.9));
         };
 
         auto buildUi = [&] {
-            // Built *before* the Column below opens its own builder
-            // scope -- both buildCounterPane()/buildSliderPane() declare
-            // named-local widgets internally (a Column plus its own
-            // children, addChild()-ed by hand), and destroying a named
-            // local while some *enclosing* scope is active auto-
-            // registers it there too, a second time, alongside the
-            // explicit setFirstPane()/setSecondPane() below -- the same
-            // double-registration hazard this file's own header comment
-            // and gallery_example.cpp's own top comment already warn
-            // about for a Tooltip-wrapped widget, just triggered here by
-            // a plain helper function instead. Calling them here, before
-            // any active scope exists, means their own internal
-            // destructors find no "current parent" to register into --
-            // the same safe no-op every other buildXyz()-style helper in
-            // this catalog already relies on.
+            // Built before the Column below opens its own builder scope --
+            // both helpers declare named-local widgets internally, and
+            // destroying one while an enclosing scope is active would
+            // auto-register it there too, a second time, alongside the
+            // explicit setFirstPane()/setSecondPane() below. Calling them
+            // here, before any scope is active, avoids that.
             lumina::core::VNode firstPane = buildCounterPane(clickCount.get(), clickCount);
             lumina::core::VNode secondPane = buildSliderPane(sliderValue.get(), sliderValue);
 

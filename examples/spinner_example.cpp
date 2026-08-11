@@ -1,20 +1,15 @@
-// Spinner: a loading-state demo -- one State<bool>, one Label always
-// present showing "Loading..."/"Idle", and a Spinner that only exists in
-// the tree at all while loading is true. Same shape as button_example.cpp
-// (see that file's own top comment for the general pattern every widget-
-// gallery example follows): runSpinnerDsl() and runSpinnerExplicit() build
-// and serve the identical app two different ways, and main() picks between
-// them via `--style=dsl|explicit` (default: dsl) using the shared
-// dispatcher in support/ExampleCli.h.
+// Spinner: a loading-state demo -- one State<bool>, a Label always
+// showing "Loading..."/"Idle", and a Spinner that only exists in the tree
+// while loading is true. Like every widget example:
+// runSpinnerDsl()/runSpinnerExplicit() build and serve the same app two
+// ways, picked by main() via `--style=dsl|explicit` (default: dsl)
+// through support/ExampleCli.h.
 //
-// Spinner has no events of its own (see Spinner.h) -- there's nothing to
-// subscribe to on the widget itself, so like every other passive widget in
-// this gallery it's driven from a Button's onClick() instead, exactly like
-// button_example.cpp's own click handler. Conditionally omitting the
-// Spinner child entirely while not loading (rather than always building it
-// and hiding it with CSS) mirrors how this codebase conditionally omits a
-// Dialog from the tree while closed -- an `if (loading.get())` around
-// adding the child, in both styles below.
+// Spinner has no events of its own (see Spinner.h), so it's driven from a
+// Button's onClick() instead. The Spinner child is conditionally omitted
+// entirely while not loading, rather than always built and hidden with
+// CSS -- an `if (loading.get())` around adding the child, in both styles
+// below.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -34,21 +29,19 @@ using lumina::widgets::Label;
 using lumina::widgets::Spinner;
 
 namespace {
-    // Builder DSL version: a bare `Widget(...)` statement, written inside
-    // Column's body lambda, attaches itself as a child automatically -- no
-    // `.addChild()` call anywhere below. See lumina/core/Builder.h for the
-    // mechanism, and its own @warning for the one sharp edge (a *named*
-    // local registers when it goes out of scope, not at the line it's
-    // declared) worth knowing before reaching for this on a bigger tree.
+    // Builder DSL version: a bare `Widget(...)` statement inside Column's
+    // body lambda attaches itself as a child automatically -- no
+    // `.addChild()` call below. See lumina/core/Builder.h (and its
+    // @warning: a *named* local registers when it goes out of scope, not
+    // where it's declared).
     int runSpinnerDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
         lumina::core::State<bool> loading(false);
 
-        // Called fresh on every render -- there's no persistent widget
-        // tree anywhere, just plain C++ describing what the page should
-        // look like *right now* (see State<T>'s own doc comment for why
-        // that's the model everywhere in Lumina, not just here).
+        // Called fresh on every render -- no persistent widget tree, just
+        // plain C++ describing what the page should look like right now
+        // (see State<T>'s doc comment).
         auto buildUi = [&] {
             return Column(ColumnProps{.id = "app-root", .gap = 16}, [&] {
                 Label("spinner-status", loading.get() ? "Loading..." : "Idle");
@@ -56,18 +49,11 @@ namespace {
                     Spinner("loading-spinner");
                 }
                 // Button::onClick() registers with whatever Server is
-                // *currently running* (see EventBinding.h) -- but this
-                // first buildUi() call happens as an argument to the
-                // Server constructor below, i.e. before that Server
-                // exists, so this first .onClick() call is a no-op
-                // (nothing to register with yet). That's fine: this
-                // first build's only job is producing the static page's
-                // initial HTML, not wiring anything live, and by the
-                // time any real click could possibly arrive -- which
-                // needs a browser to load the page and open a WebSocket
-                // connection first -- the Server has long since finished
-                // constructing, and every buildUi() call after this one
-                // correctly registers the handler.
+                // currently running (see EventBinding.h). This first
+                // buildUi() call happens before the Server below exists,
+                // so this .onClick() is a harmless no-op -- it only
+                // produces the initial HTML. Every later buildUi() call
+                // registers the handler for real.
                 Button("toggle-loading-btn", "Toggle Loading").onClick([&loading](const std::string&) {
                     loading.update([](bool v) { return !v; });
                 });
@@ -76,23 +62,18 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Server::renderOn() (see its own doc comment in Server.hpp) folds
-        // "re-render on loading changing, and also on every connection
-        // open/close" into one call -- equivalent to the explicit
-        // subscribe()+onConnectionsChanged() pair spelled out by hand in
-        // button_example.cpp (examples/button_example.cpp), which remains
-        // the from-scratch reference for what this convenience actually
-        // does under the hood.
+        // Server::renderOn() (see Server.hpp) folds "re-render on loading
+        // change, and on every connection open/close" into one call --
+        // see button_example.cpp for the equivalent spelled out by hand.
         server.renderOn(buildUi, loading);
 
         server.runWithSignalHandling();
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way --
-    // every widget a named local, attached via `.addChild()` -- instead of
-    // the builder DSL above. Produces an identical VNode tree and identical
-    // wire behavior; compare against runSpinnerDsl() line for line.
+    // Explicit version: same app, built by hand -- each widget a named
+    // local attached via `.addChild()` instead of the DSL above.
+    // Identical VNode tree and wire behavior.
     int runSpinnerExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
@@ -118,8 +99,7 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Identical wiring to runSpinnerDsl() above -- see its own comment
-        // for what Server::renderOn() is actually doing.
+        // Same wiring as runSpinnerDsl() above.
         server.renderOn(buildUi, loading);
 
         server.runWithSignalHandling();

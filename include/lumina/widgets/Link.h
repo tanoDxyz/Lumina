@@ -11,16 +11,13 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // A plain hyperlink. Renders to <a href="...">text</a> -- a real,
-    // ordinary navigation, not intercepted/reported as a Lumina event
-    // (no data-lumina-event attribute). That's deliberate: a link
-    // navigates the browser away from the app, which server-side state
-    // has no say in anyway.
+    // A plain hyperlink -- renders to <a href="...">text</a>. A real,
+    // ordinary navigation, not reported as a Lumina event: deliberate,
+    // since a link takes the browser away from the app anyway.
     //
-    // `href` is escaped against breaking out of the HTML attribute (same
-    // as Image's `src`) but not scheme-validated -- a `javascript:` URL
-    // would render and work as one. Fine for developer-supplied hrefs;
-    // don't pass unsanitized user input as `href`.
+    // `href` is escaped against breaking out of the attribute but not
+    // scheme-validated -- a `javascript:` URL would work as one. Don't
+    // pass unsanitized user input as `href`.
     class Link {
         public:
             Link(std::string id, std::string text, std::string href);

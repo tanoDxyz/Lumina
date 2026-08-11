@@ -17,14 +17,11 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Switch::build() const {
-        // A real pill/track toggle look needs ::before/::after pseudo-
-        // elements, which only exist in a real stylesheet rule -- not
-        // expressible through inline style, which is all Style compiles
-        // to today (see Style.h's design notes). The `.lumina-switch`
-        // class (see www/index.html) is exactly that generated-CSS-class
-        // case, so the input itself carries no per-instance inline
-        // override anymore -- `appearance:none` plus a ::before circle,
-        // moved via :checked, draws the whole track/thumb from scratch.
+        // The pill/track look needs ::before/::after pseudo-elements,
+        // which only exist in a real stylesheet rule, not inline style.
+        // The `.lumina-switch` class (see www/index.html) handles this:
+        // `appearance:none` plus a ::before circle, moved via :checked,
+        // draws the track/thumb from scratch.
         std::string html = "<label id=\"" + id + "\" class=\"lumina-switch\" data-lumina-event=\"change\"";
         const std::string css = lumina::style::toCss(visualStyle);
         if (!css.empty()) {

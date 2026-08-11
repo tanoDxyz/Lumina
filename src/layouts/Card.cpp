@@ -8,11 +8,9 @@
 
 namespace lumina::layouts {
     Card::Card(std::string id) : id(std::move(id)) {
-        // Starting-point defaults, all overridable afterward via style().
-        // Elevation 2 -- a visible but modest lift, distinguishing a card
-        // from the flat page behind it without every card on a busy page
-        // (see gallery_example.cpp) competing for attention via a heavy
-        // shadow.
+        // Starting-point defaults, overridable via style(). Elevation 2 is
+        // a modest lift, distinguishing a card from the page without a
+        // heavy shadow.
         visualStyle.cornerRadius = 8;
         visualStyle.padding = lumina::style::EdgeInsets::all(16);
         visualStyle.gap = 8;
@@ -20,9 +18,8 @@ namespace lumina::layouts {
     }
 
     Card::Card(CardProps props, std::function<void()> body) : id(std::move(props.id)) {
-        // Same starting-point defaults as the plain constructor above --
-        // the builder-body form isn't a different widget, just a
-        // different way to populate its children.
+        // Same defaults as the plain constructor -- just a different way
+        // to populate children.
         visualStyle.cornerRadius = 8;
         visualStyle.padding = lumina::style::EdgeInsets::all(16);
         visualStyle.gap = props.gap.value_or(8.0f);

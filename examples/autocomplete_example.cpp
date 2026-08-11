@@ -1,19 +1,16 @@
-// Autocomplete: a text field with a live-filtered suggestion dropdown --
-// one State<SearchState> (the live query plus whether the dropdown
-// should be open), one Autocomplete, one Label echoing the current
-// query. The first (and, at time of writing, only) widget in this
-// catalog built on the live `input` event primitive (see www/index.html's
-// own doc comment on handleInputEvent) rather than "change" -- see
-// TextInput.h's own doc comment for why "change" stays the catalog's
-// default and this is the deliberate exception. Same shape as
-// button_example.cpp's own top comment describes for every widget-gallery
-// example: runAutocompleteDsl() and runAutocompleteExplicit() build and
-// serve the identical app two different ways, and main() picks between
-// them via `--style=dsl|explicit` (default: dsl) using the shared
-// dispatcher in support/ExampleCli.h.
+// Autocomplete: a text field with a live-filtered suggestion dropdown
+// -- one State<SearchState> (the live query plus whether the dropdown
+// is open), one Autocomplete, one Label echoing the current query.
+// The only widget in this catalog built on the live `input` event
+// rather than "change" -- see TextInput.h's own doc comment for why
+// "change" is the default and this is the exception.
 //
-// Type in the browser -- suggestions filter live, no need to press Enter
-// or click away first; click one to select it.
+// runAutocompleteDsl() and runAutocompleteExplicit() build and serve
+// the same app two ways; main() picks via `--style=dsl|explicit`
+// (default: dsl) through support/ExampleCli.h.
+//
+// Type in the browser -- suggestions filter live, no need to press
+// Enter or click away first; click one to select it.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -34,11 +31,9 @@ using lumina::widgets::Autocomplete;
 using lumina::widgets::Label;
 
 namespace {
-    // A small fixed pool -- this catalog's own widget names, so the demo
-    // needs no separate "sample data" concept. Filtering (a plain
-    // case-insensitive substring match, capped at 6 results) is entirely
-    // this example's own job, not Autocomplete's -- see Autocomplete.h's
-    // own top comment on why the widget owns none of it.
+    // A small fixed pool of this catalog's own widget names. Filtering
+    // (case-insensitive substring match, capped at 6 results) is this
+    // example's own job, not Autocomplete's -- see Autocomplete.h.
     std::vector<std::string> filterWords(const std::string& query) {
         static const std::vector<std::string> pool = {
             "Autocomplete", "Avatar", "Badge", "Breadcrumb", "Button", "Calendar", "Chart", "Checkbox",
@@ -67,11 +62,8 @@ namespace {
         std::string query;
         // Distinct from "query is non-empty" -- selecting a suggestion
         // sets `query` to that suggestion's own text, which would still
-        // match itself if this were derived from `query` alone, leaving
-        // the dropdown open right after a selection. Explicit state
-        // instead, same "caller tracks exactly what it needs, not what
-        // could be derived" stance as every other widget's own FormState
-        // in this catalog.
+        // match itself and leave the dropdown open. Tracked explicitly
+        // instead of derived.
         bool showSuggestions = false;
     };
 
@@ -111,9 +103,8 @@ namespace {
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way.
-    // Produces an identical VNode tree and identical wire behavior;
-    // compare against runAutocompleteDsl() line for line.
+    // Explicit version: same app, built by hand; compare against
+    // runAutocompleteDsl() line for line.
     int runAutocompleteExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 

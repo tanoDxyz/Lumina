@@ -10,10 +10,8 @@
 
 namespace lumina::core {
     // Implemented by a container mid-construction (Row/Column/Card's
-    // Props+lambda constructor overload) so children built inside its
-    // body can attach themselves without an explicit addChild() call --
-    // see BuilderScope and registerWithCurrentParent() below for the
-    // other half of the mechanism.
+    // Props+lambda constructor) so children built inside its body can
+    // attach themselves without an explicit addChild() call.
     class ChildRegistrar {
         public:
             virtual ~ChildRegistrar() = default;
@@ -21,24 +19,25 @@ namespace lumina::core {
     };
 
     namespace detail {
-        // The stack of "currently being built" containers. Deliberately
-        // a plain global, not a thread_local: Lumina's entire render
-        // pipeline already runs on a single thread (the uWS event loop
-        // -- see State<T>'s own threading note), and a thread_local here
-        // would just paper over a concurrency bug introduced elsewhere
-        // rather than genuinely support multi-threaded tree building.
+        // Stack of "currently being built" containers. A plain global,
+        // not thread_local -- the render pipeline runs on a single
+        // thread (the uWS event loop), so there's no need for per-thread
+        // state.
+        //
+        // An entry can be `nullptr` (see SuppressAutoRegister below),
+        // meaning "ignore any real parent scope further down the stack."
+        // registerWithCurrentParent() and hasActiveBuilderParent() both
+        // check the top entry for null.
         inline std::vector<ChildRegistrar*>& parentStack() {
             static std::vector<ChildRegistrar*> stack;
             return stack;
         }
     } // namespace detail
 
-    // RAII guard: pushes `registrar` as the current parent for the
-    // duration of this scope, pops it on destruction -- including when
-    // unwinding from an exception thrown inside a builder body, so a
-    // throw never leaves the parent stack corrupted for whatever runs
-    // after it. Move-only would be pointless here (the guard's only job
-    // is its own lifetime), so it's simplest to just forbid copying.
+    // RAII guard: pushes `registrar` as the current parent for this
+    // scope, pops it on destruction -- including when unwinding from an
+    // exception, so the parent stack never ends up corrupted. Copying is
+    // forbidden since the guard's only job is its own lifetime.
     class BuilderScope {
         public:
             explicit BuilderScope(ChildRegistrar& registrar) {
@@ -51,56 +50,76 @@ namespace lumina::core {
             BuilderScope& operator=(const BuilderScope&) = delete;
     };
 
+    // RAII guard: makes registerWithCurrentParent() a no-op for this
+    // scope, regardless of any real BuilderScope active further down the
+    // stack.
+    //
+    // Why it's needed: a helper function that builds a subtree the
+    // traditional way (named locals, explicit .addChild(), an explicit
+    // `return root.build();`) would otherwise auto-register a spurious
+    // second copy of its own locals into whatever DSL scope happens to
+    // be active when it's *called* -- not when it's written. The same
+    // function is safe called from top-level and broken called from
+    // inside another builder body. Use this guard at the top of such a
+    // helper:
+    //
+    //   lumina::core::VNode buildSomeSubtree(...) {
+    //       lumina::core::SuppressAutoRegister noAuto;
+    //       Column root("...");
+    //       root.addChild(...);
+    //       return root.build();
+    //   }
+    //
+    // Nests correctly: an inner guard just pushes another `nullptr` and
+    // restores the outer state on destruction.
+    class SuppressAutoRegister {
+        public:
+            SuppressAutoRegister() { detail::parentStack().push_back(nullptr); }
+            ~SuppressAutoRegister() { detail::parentStack().pop_back(); }
+            SuppressAutoRegister(const SuppressAutoRegister&) = delete;
+            SuppressAutoRegister& operator=(const SuppressAutoRegister&) = delete;
+    };
+
     // Registers `child` with whatever container is currently being built
     // (the top of parentStack()), or does nothing if there isn't one.
-    // Every widget's destructor calls this with its own build() output --
-    // see e.g. Button.cpp's destructor -- which is what makes a bare
-    // `Button("id", "label").setLabel("...")` statement, written inside a
-    // Row/Column/Card's builder-lambda body, attach itself as a child
-    // with no explicit addChild() call at all. Outside any active
-    // BuilderScope (i.e. every widget built the traditional, explicit
-    // way -- `Button b(...); auto node = b.build();`) this is a no-op,
-    // which is what makes the whole mechanism purely additive: nothing
-    // about existing code changes unless it opts into a builder body.
+    // Every widget's destructor calls this with its own build() output,
+    // which is what lets a bare `Button("id", "label").setLabel("...")`
+    // statement inside a Row/Column/Card builder body attach itself as a
+    // child with no explicit addChild() call. Outside any active
+    // BuilderScope this is a no-op, so the mechanism is purely additive.
     //
-    // @warning This mechanism assumes the widget being registered is a
-    // bare temporary (or otherwise goes out of scope) while its intended
-    // parent's BuilderScope is still active -- exactly the shape of
-    // `Widget(...).setX().setY();` as its own statement inside a builder
-    // lambda. Copying a widget, or keeping one alive past the builder
-    // scope it was constructed under, risks registering more than once
-    // or not at all; this is a deliberate scope limit on what the
-    // mechanism supports, not a general-purpose reference-counted
-    // ownership model.
+    // @warning Assumes the widget being registered is a bare temporary
+    // (or otherwise goes out of scope) while its intended parent's
+    // BuilderScope is still active. Copying a widget, or keeping one
+    // alive past that scope, risks double-registering or not
+    // registering at all. A helper that builds and returns a subtree the
+    // traditional way should use a SuppressAutoRegister guard instead
+    // (see above) so it's safe to call from anywhere.
     //
-    // @warning A *named* local variable registers when it goes out of
-    // scope, not at the line it's declared -- and C++ destroys locals in
-    // reverse declaration order, at the *end* of their enclosing scope.
-    // Inside one flat builder-lambda body, a named variable therefore
-    // attaches *after* every bare-temporary statement that follows it in
-    // source order, silently reordering the tree relative to what the
-    // code visually suggests. Prefer a bare temporary with fluent
-    // chaining (`Table("t", {...}).addRow(...).addRow(...);`) over
-    // declaring, configuring, and leaving a named variable in scope --
-    // see examples/full_demo.cpp's Table/ListView usage for the pattern.
-    // If a named variable is unavoidable, wrap it in its own nested
-    // block (`{ Table t("t", {...}); ...; }`) so it goes out of scope --
-    // and therefore registers -- exactly where it appears in the code.
+    // @warning A *named* local registers when it goes out of scope, not
+    // where it's declared -- and C++ destroys locals in reverse
+    // declaration order, at the end of their enclosing scope. Inside one
+    // flat builder-lambda body, a named variable therefore attaches
+    // *after* any bare-temporary statements that follow it in source
+    // order. Prefer a bare temporary with fluent chaining
+    // (`Table("t", {...}).addRow(...).addRow(...);`) over a named
+    // variable left in scope. If a named variable is unavoidable, wrap
+    // it in its own block so it goes out of scope where it appears.
     inline void registerWithCurrentParent(VNode child) {
         auto& stack = detail::parentStack();
-        if (!stack.empty()) {
+        if (!stack.empty() && stack.back() != nullptr) {
             stack.back()->registerChild(std::move(child));
         }
     }
 
-    // True while some Row/Column/Card's builder body is currently
-    // executing -- not needed by ordinary widget code (which should just
-    // always call registerWithCurrentParent() and let it no-op when
-    // there's nothing to register with), but useful for anything that
-    // wants to behave differently depending on whether it's inside a
-    // builder body at all.
+    // True while some Row/Column/Card's builder body is executing.
+    // Ordinary widget code doesn't need this -- just call
+    // registerWithCurrentParent() and let it no-op when there's nothing
+    // to register with. False while a SuppressAutoRegister guard is
+    // active.
     inline bool hasActiveBuilderParent() {
-        return !detail::parentStack().empty();
+        auto& stack = detail::parentStack();
+        return !stack.empty() && stack.back() != nullptr;
     }
 } // core
 // lumina

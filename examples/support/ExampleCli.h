@@ -1,22 +1,16 @@
-// Shared by every per-widget example in examples/ (see examples/README.md):
-// each one defines two functions of the same shape -- run<Widget>Dsl and
-// run<Widget>Explicit -- building and serving the exact same demo two
-// different ways, and a one-line main() that hands both to
-// runWithStyleFlag() below to pick between them.
+// Shared by every per-widget example in examples/: each one defines two
+// functions of the same shape -- run<Widget>Dsl and run<Widget>Explicit --
+// and a one-line main() that hands both to runWithStyleFlag() below to
+// pick between them.
 //
-// Lives in its own header instead of being copy-pasted into every widget
-// file because the dispatch logic is genuinely fiddly in one specific way:
-// ConfigLoader::load(argc, argv) throws std::invalid_argument on any
-// argument it doesn't recognize (see ConfigLoader.cpp's mergeFromArgs), and
-// `--style` means nothing to it -- it's not a server setting, it's which
-// of *this file's* two functions to run, decided before any Server exists.
-// So `--style` has to be read out of argv and then stripped before the
-// remainder is forwarded to whichever run*() function gets called, which in
-// turn passes it straight on to ConfigLoader::load exactly as main.cpp
-// does. Getting that forwarding right (argv[0] preserved, the rest
-// re-packed into a `char**` backed by storage that outlives the call) is
-// exactly the kind of thing worth writing once and reusing, not repeating
-// with the chance of a subtly different bug in each of 25 files.
+// Lives in its own header rather than being copy-pasted everywhere
+// because the dispatch is fiddly: `--style` isn't a server setting, it's
+// which of *this file's* two functions to run, decided before any Server
+// exists, but ConfigLoader::load(argc, argv) throws on any argument it
+// doesn't recognize. So `--style` has to be stripped out of argv before
+// the rest is forwarded, and getting the forwarding right (argv[0]
+// preserved, the rest re-packed into a `char**` backed by storage that
+// outlives the call) is worth writing once, not repeating in every file.
 #ifndef LUMINA_EXAMPLES_EXAMPLE_CLI_H
 #define LUMINA_EXAMPLES_EXAMPLE_CLI_H
 
@@ -32,24 +26,18 @@ namespace lumina::examples {
     // or lambda-capture lifetime to think about.
     using ExampleEntryPoint = int (*)(int, char**);
 
-    // Reads a `--style=dsl` / `--style=explicit` flag out of argv (default:
-    // dsl if the flag is absent entirely -- an example is still runnable
-    // without knowing this flag exists at all), strips it out, and calls
-    // whichever of `runDsl`/`runExplicit` was selected with the *remaining*
-    // argv -- untouched otherwise, so every other flag (--port,
-    // --log-level, ...) reaches ConfigLoader::load exactly as if `--style`
-    // had never been there. A value other than exactly `dsl`/`explicit`
-    // (e.g. a typo'd `--style=explict`) is deliberately *not* silently
-    // treated as "absent": since only an exact `--style=dsl`/
-    // `--style=explicit` match is stripped, anything else is left in the
-    // forwarded argv and rejected by ConfigLoader::load's own "unrecognized
-    // argument" check -- failing loudly beats silently running the
-    // opposite style from the one actually requested.
+    // Reads a `--style=dsl`/`--style=explicit` flag out of argv (default:
+    // dsl), strips it, and calls whichever of `runDsl`/`runExplicit` was
+    // selected with the remaining argv untouched, so every other flag
+    // reaches ConfigLoader::load exactly as if `--style` had never been
+    // there. A typo'd value (e.g. `--style=explict`) isn't silently
+    // treated as absent -- only an exact match is stripped, so anything
+    // else is left in the forwarded argv and rejected by ConfigLoader's
+    // own "unrecognized argument" check.
     //
-    // Also the one place that wraps the whole call in a
-    // try/catch(std::exception) and prints `fatal: ...`, matching
-    // main.cpp's own top-level handling -- so every widget example's
-    // main() reduces to a single line.
+    // Also wraps the call in try/catch(std::exception) and prints
+    // `fatal: ...`, matching main.cpp's own handling, so every example's
+    // main() reduces to one line.
     inline int runWithStyleFlag(
         int argc, char** argv, ExampleEntryPoint runDsl, ExampleEntryPoint runExplicit) {
         bool useExplicit = false;

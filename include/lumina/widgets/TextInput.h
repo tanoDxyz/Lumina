@@ -13,22 +13,16 @@
 
 namespace lumina::widgets {
     // A single-line text field. Renders to <input type="text">. Reports
-    // its content on "change" (i.e. once the field loses focus or Enter is
-    // pressed), not on every keystroke -- an "input" event would report
-    // live as the user types, at the cost of one message per keystroke;
-    // "change" is the deliberate choice to keep this consistent with every
-    // other widget's report-on-commit behavior.
+    // its content on "change" (focus loss or Enter), not every keystroke
+    // -- consistent with other widgets' report-on-commit behavior.
     //
-    // build() opts this node into the diff engine's value-patching path
-    // (VNode::setOwnValue) -- an unrelated re-render (some other state
-    // changing, a Theme switch) patches this field's style/value in place
-    // rather than destroying and recreating the DOM node, so focus and any
-    // uncommitted keystrokes survive it. What's *not* solved: if the
-    // server-side value genuinely changes while this exact field is
-    // focused and mid-edit (e.g. another connection edits the same
-    // server-side field), the new value still overwrites whatever the
-    // user was typing -- an inherent conflict in a server-authoritative
-    // model, not something patch granularity alone can resolve.
+    // build() opts into the diff engine's value-patching path
+    // (VNode::setOwnValue): an unrelated re-render patches style/value in
+    // place instead of recreating the node, so focus and uncommitted
+    // keystrokes survive. Not solved: if the server-side value changes
+    // while this field is focused and mid-edit, the new value still
+    // overwrites what the user was typing -- inherent to a
+    // server-authoritative model.
     class TextInput {
         public:
             TextInput(std::string id, std::string value = {}, std::string placeholder = {});

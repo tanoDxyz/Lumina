@@ -1,30 +1,24 @@
 // Expansion: a collapsible section -- one State<bool> holding whether it's
 // expanded, and an Expansion whose body is only ever sent to the client
-// while open. Same shape as button_example.cpp (see that file's own top
-// comment for the general pattern every widget-gallery example follows):
-// runExpansionDsl() and runExpansionExplicit() build and serve the
-// identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
+// while open. Same shape as every example here: runExpansionDsl() and
+// runExpansionExplicit() build and serve the identical app two ways;
+// main() picks via `--style=dsl|explicit` (default: dsl) through
 // support/ExampleCli.h.
 //
 // Expansion::onClick() (see lumina/core/EventBinding.h) registers the
 // click handler directly at the section's own declaration, in place of a
 // separate `server.events().on("advanced-expansion", "click", ...)` call
-// elsewhere in the file -- works identically in both styles below. Unlike
-// Tabs/Menu/RadioGroup/Chip, clicking Expansion's header reports no value
-// at all (see Expansion.h's own doc comment): there's only ever one thing
-// a click on it can mean -- toggle -- so the handler below ignores its
-// (unused) string argument entirely and just flips the State<bool>.
+// elsewhere in the file. Unlike Tabs/Menu/RadioGroup/Chip, clicking
+// Expansion's header reports no value at all (see Expansion.h) -- a
+// click on it only ever means toggle -- so the handler below ignores its
+// (unused) string argument and just flips the State<bool>.
 //
 // The body content is built as a plain lumina::core::VNode rather than a
-// Label widget, for the same reason tabs_example.cpp's tab panels are:
-// a Label constructed as a nested temporary inside
-// Expansion(...).setContent(...), itself written inside a Column's
-// builder body, would auto-register *twice* via lumina/core/Builder.h's
-// mechanism -- once as the section's actual body (passed explicitly to
-// setContent) and once more, unwanted, as a stray direct child of that
-// Column. A bare VNode has no such destructor, so it only ever ends up
-// where it's explicitly placed.
+// Label widget: a Label constructed as a nested temporary inside
+// Expansion(...).setContent(...), itself inside a Column's builder body,
+// would auto-register *twice* via lumina/core/Builder.h's mechanism --
+// once as the section's actual body and once more as a stray direct
+// child of that Column. A bare VNode has no such destructor.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/core/VNode.h"
@@ -41,36 +35,25 @@ using lumina::layouts::ColumnProps;
 using lumina::widgets::Expansion;
 
 namespace {
-    // Builder DSL version: a bare `Widget(...)` statement, written inside
-    // Column's body lambda, attaches itself as a child automatically -- no
-    // `.addChild()` call anywhere below. See lumina/core/Builder.h for the
-    // mechanism, and its own @warning for the one sharp edge (a *named*
-    // local registers when it goes out of scope, not at the line it's
-    // declared) worth knowing before reaching for this on a bigger tree.
+    // Builder DSL version: a bare `Widget(...)` inside a Column body
+    // lambda attaches itself as a child automatically -- no
+    // `.addChild()` needed. See lumina/core/Builder.h (and its
+    // @warning: a *named* local registers when it goes out of scope,
+    // not where it's declared).
     int runExpansionDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
         lumina::core::State<bool> expanded(false);
 
-        // Called fresh on every render -- there's no persistent widget
-        // tree anywhere, just plain C++ describing what the page should
-        // look like *right now* (see State<T>'s own doc comment for why
-        // that's the model everywhere in Lumina, not just here).
+        // Called fresh on every render -- no persistent widget tree,
+        // just plain C++ describing what the page should look like
+        // right now (see State<T>'s doc comment).
         auto buildUi = [&] {
             return Column(ColumnProps{.id = "app-root", .gap = 16}, [&] {
-                // Expansion::onClick() registers with whatever Server is
-                // *currently running* (see EventBinding.h) -- but this
-                // first buildUi() call happens as an argument to the
-                // Server constructor below, i.e. before that Server
-                // exists, so this first .onClick() call is a no-op
-                // (nothing to register with yet). That's fine: this
-                // first build's only job is producing the static page's
-                // initial HTML, not wiring anything live, and by the
-                // time any real click could possibly arrive -- which
-                // needs a browser to load the page and open a WebSocket
-                // connection first -- the Server has long since finished
-                // constructing, and every buildUi() call after this one
-                // correctly registers the handler.
+                // This first buildUi() call happens before the Server
+                // exists (it's passed to the Server constructor below),
+                // so this .onClick() registration is a harmless no-op;
+                // every later buildUi() call registers correctly.
                 Expansion("advanced-expansion", "What's inside?", expanded.get())
                     .setContent(lumina::core::VNode("advanced-expansion-body", "Nothing scary -- just a few advanced settings."))
                     .onClick([&expanded](const std::string&) {
@@ -81,13 +64,10 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Server::renderOn() (see its own doc comment in Server.hpp) folds
-        // "re-render on expanded changing, and also on every connection
-        // open/close" into one call -- equivalent to the explicit
-        // subscribe()+onConnectionsChanged() pattern spelled out by hand in
-        // button_example.cpp (examples/button_example.cpp), which remains
-        // the from-scratch reference for what this convenience actually
-        // does under the hood.
+        // Server::renderOn() re-renders on expanded changing and on
+        // every connection open/close, in one call (see Server.hpp);
+        // equivalent to the explicit subscribe()+onConnectionsChanged()
+        // pair spelled out in button_example.cpp.
         server.renderOn(buildUi, expanded);
 
         server.runWithSignalHandling();
@@ -119,8 +99,7 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Identical wiring to runExpansionDsl() above -- see its own
-        // comment for what renderOn() is actually doing.
+        // Same wiring as runExpansionDsl() above.
         server.renderOn(buildUi, expanded);
 
         server.runWithSignalHandling();

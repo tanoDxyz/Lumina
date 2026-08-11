@@ -13,12 +13,9 @@
 
 namespace lumina::widgets {
     // A toggle switch -- semantically identical to Checkbox (same
-    // underlying <input type="checkbox">, same "true"/"false" value
-    // reporting) but rendered as a pill-shaped track/thumb instead of a
-    // native checkbox glyph. Kept as its own class rather than a Checkbox
-    // constructor flag because NiceGUI (and most toolkits) expose Switch
-    // as a conceptually distinct control developers reach for by name, even
-    // though the wire behavior is the same.
+    // <input type="checkbox">, same "true"/"false" value reporting) but
+    // rendered as a pill-shaped track/thumb. Kept as its own class since
+    // most toolkits expose Switch as a distinct control by name.
     class Switch {
         public:
             Switch(std::string id, std::string label, bool checked = false);
@@ -38,9 +35,8 @@ namespace lumina::widgets {
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
-            // Registers `handler` for `eventName` on this switch's own id
-            // with whatever Server is currently running -- see
-            // Button::on()'s doc comment for the full explanation.
+            // Registers `handler` for `eventName` on this switch's id --
+            // see Button::on()'s doc comment.
             Switch& on(std::string eventName, lumina::core::EventRouter::Handler handler) {
                 lumina::core::registerHandlerWithCurrentEventRouter(id, std::move(eventName), std::move(handler));
                 return *this;

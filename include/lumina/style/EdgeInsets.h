@@ -6,12 +6,10 @@
 #define PROJECT_EDGEINSETS_H
 
 namespace lumina::style {
-    // Space on each of the four edges -- the shape padding and margin both
-    // share. Note what's *not* here: no Size/Rect/Constraints. Those
-    // existed only for the retired custom-paint pipeline's own measure/
-    // layout pass (see git history / lumina-ui-architecture.md for that
-    // design) -- layout is the browser's job again under the CSS-backed
-    // model, so there's nothing here to compute a box's own size from.
+    // Space on each of the four edges -- the shape padding and margin
+    // share. No Size/Rect/Constraints here: those belonged to the retired
+    // custom-paint pipeline's measure/layout pass (see
+    // lumina-ui-architecture.md); layout is the browser's job now.
     struct EdgeInsets {
         float top = 0;
         float right = 0;

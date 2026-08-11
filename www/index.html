@@ -508,20 +508,86 @@
 
   <script>
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    // The trailing token appended to "/ws" below is replaced server-side
+    // by Server::loadIndexHtml with "" for this page itself (GET /, the
+    // default page: connects to bare /ws, exactly as if that token
+    // weren't there at all) or "?page=<id>" for a page registered via
+    // Server::registerPage(), so the server can tell which registered
+    // page a given connection belongs to (see PerSocketData::pageId) and
+    // route its own live re-renders (renderPageAll()/renderPageOn()) --
+    // and its own click/input/drag events, which flow back over this
+    // exact same connection -- to the right place. A plain
+    // template-literal token, not an HTML comment like <!--LUMINA_APP-->
+    // above: there's no structural HTML validity concern inside a JS
+    // string, so nothing forces the comment syntax here. Deliberately not
+    // spelled out literally in this comment, unlike every other
+    // placeholder name in this file -- Server::loadIndexHtml replaces its
+    // *first* match, and this comment sits before the real one below, so
+    // writing it out here verbatim would make this sentence the
+    // replacement target instead of the actual WebSocket URL (this
+    // shipped as a real bug once already; see the "Reactive multi-page
+    // support" section of lumina-widget-roadmap.md for the write-up).
+    const ws = new WebSocket(`${proto}://${location.host}/ws${"__LUMINA_WS_QUERY__"}`);
     const status = document.querySelector("#status");
 
-    // Reports the viewport width as a synthetic event through the exact
-    // same {event, target, value} channel/EventRouter mechanism every
-    // other widget uses -- target "__client__" isn't a real element, it's
-    // just the id application code registers a handler against (see
-    // main.cpp's Responsive wiring). No separate message schema needed.
+    // Classifies this browser as "mobile"/"tablet"/"desktop" the same
+    // way Quasar's own Platform.is does (the mechanism NiceGUI's
+    // frontend relies on, since NiceGUI is built on Quasar) -- primarily
+    // by parsing navigator.userAgent, not by looking at pixel
+    // dimensions. Screen size is a genuinely unreliable signal for
+    // *device identity* on its own: a modern high-density phone panel
+    // can report CSS dimensions that overlap a small tablet's (see
+    // DeviceClass.h's own doc comment on why viewport size now exists
+    // only as a last-resort fallback, not the primary signal), while the
+    // UA -- imperfect as it is -- is an actual statement of what the
+    // device/browser claims to be, the same reason every popular UA
+    // -sniffing library (Quasar's Platform, Python's `user_agents`,
+    // mobile-detect.js, ...) leads with it.
+    //
+    // /Mobi/i is the standard, narrowly-scoped token real mobile
+    // browsers include in their own UA specifically so servers can
+    // detect them this way (Google's own web.dev guidance recommends
+    // exactly this regex over a longer device-name list). Android
+    // tablets are the one common case that omits "Mobile" from their own
+    // UA while phones include it, which is what separates the tablet
+    // check below from the mobile one.
+    function classifyDeviceClientSide() {
+      const ua = navigator.userAgent;
+      const isMobileUA = /Mobi/i.test(ua);
+      const isTabletUA = /Tablet|iPad/i.test(ua) || (/Android/i.test(ua) && !isMobileUA);
+      if (isTabletUA) return "tablet";
+      if (isMobileUA) return "mobile";
+      // iPadOS 13+ masquerades as desktop macOS in its own UA string
+      // unless the user explicitly picks "Request Mobile Website" --
+      // a well-known, deliberate Apple choice, not a bug to work around
+      // lightly. The standard workaround: a real Mac's trackpad/mouse
+      // reports navigator.maxTouchPoints as 0; an iPad's touchscreen
+      // reports a real one (typically 5) regardless of what the UA
+      // claims to be.
+      if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return "tablet";
+      return "desktop";
+    }
+
+    // Reports this connection's device classification plus its viewport
+    // width/height -- "<deviceClass>,<width>,<height>", same comma-split
+    // convention the pointer-drag primitive's own "x,y" payload uses --
+    // as a synthetic event through the exact same {event, target, value}
+    // channel/EventRouter mechanism every other widget uses. target
+    // "__client__" isn't a real element, it's just the id application
+    // code registers a handler against (see responsive_example.cpp's own
+    // Responsive wiring). No separate message schema needed.
+    //
+    // Width/height still ride along, not just the classification: they
+    // remain useful as DeviceClass.h's own last-resort fallback (for
+    // whenever classifyDeviceClientSide() can't confidently tell), and
+    // independently for pure layout math that isn't about device
+    // identity at all (e.g. "how many columns fit").
     function reportViewport() {
       if (ws.readyState !== WebSocket.OPEN) return;
       ws.send(JSON.stringify({
         event: "viewport",
         target: "__client__",
-        value: String(window.innerWidth),
+        value: `${classifyDeviceClientSide()},${window.innerWidth},${window.innerHeight}`,
       }));
     }
 
@@ -583,14 +649,27 @@
         case "setValue": {
           // A form control's value changing (see VNode::getOwnValue) --
           // `.value =`, not outerHTML: the node survives, so focus/cursor/
-          // selection survive too. Skipped entirely while the field is the
-          // one the user currently has focused: a server-side push arriving
+          // selection survive too. Skipped while the field is the one the
+          // user currently has focused: a server-side push arriving
           // mid-edit would otherwise overwrite whatever they're actively
           // typing with a value that's now stale relative to their local
           // edit. The user's in-progress keystrokes win; the next "change"
           // they trigger (blur/Enter) reports the real value back anyway.
+          //
+          // The one exception is a push to "" (empty): that's always
+          // applied, even while focused. Discovered by TagInput.h's own
+          // commit-on-delimiter flow -- typing a comma commits a tag and
+          // clears the draft field the user is still actively (and
+          // deliberately) focused on, and the focus-guard above was
+          // silently swallowing that clear, leaving the just-committed
+          // text sitting in the field looking uncommitted. A field that's
+          // been reset to nothing can't be "stale relative to the user's
+          // local edit" the way a non-empty overwrite could -- there's no
+          // in-progress content to clobber -- so this is a safe, generic
+          // carve-out (any future widget with the same "commit and reset"
+          // shape gets it for free), not a TagInput-specific one.
           const el = document.getElementById(patch.target);
-          if (el && document.activeElement !== el) el.value = patch.value;
+          if (el && (document.activeElement !== el || patch.value === "")) el.value = patch.value;
           break;
         }
         case "setAttributes": {
@@ -822,15 +901,40 @@
     function handleInputEvent(event) {
       const el = event.target.closest("[data-lumina-event]");
       if (!el || el.dataset.luminaEvent !== "input") return;
+      const value = readValue(event.target);
+
+      // Optimistic, generic, client-only clear: an element opts in via
+      // data-lumina-clear-on="<delimiter>" (TagInput.h's own commit-on-
+      // comma flow is the first consumer, not the only one this is
+      // scoped to) to have its own value zeroed the instant the
+      // delimiter is typed, rather than waiting on a server round trip.
+      // Necessary, not just a snappiness nicety: throttle() above can
+      // coalesce an entire fast "type a word, then the delimiter" burst
+      // into a *single* reported value, and if this field's value was
+      // already "" before that burst started, its value after a
+      // server-side commit is *also* "" -- an unchanged-looking value
+      // the diff engine correctly emits no SetValueOp for (see
+      // Diff.cpp's own oldNode.getOwnValue() != newNode.getOwnValue()
+      // check), even though what's actually sitting in this DOM field
+      // right now is whatever the user just typed, never itself patched
+      // back because nothing ever looked like it needed to be. Clearing
+      // here needs no server round trip to get right and can never
+      // itself be "wrong" -- the delimiter the user just typed is, by
+      // construction, not meant to survive as visible draft text.
+      const delimiter = el.dataset.luminaClearOn;
+      if (delimiter && value.endsWith(delimiter)) {
+        event.target.value = "";
+      }
+
       let send = inputSenders.get(el.id);
       if (!send) {
-        send = throttle((targetId, value) => {
+        send = throttle((targetId, v) => {
           if (ws.readyState !== WebSocket.OPEN) return;
-          ws.send(JSON.stringify({ event: "input", target: targetId, value }));
+          ws.send(JSON.stringify({ event: "input", target: targetId, value: v }));
         }, 300);
         inputSenders.set(el.id, send);
       }
-      send(el.dataset.luminaTarget || el.id, readValue(event.target));
+      send(el.dataset.luminaTarget || el.id, value);
     }
     document.addEventListener("input", handleInputEvent);
 

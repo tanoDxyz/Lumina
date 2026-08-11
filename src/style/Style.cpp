@@ -41,10 +41,9 @@ namespace lumina::style {
             return "solid"; // unreachable for a valid enum value
         }
 
-        // "top right bottom left" -- the CSS shorthand order, which is why
-        // this is *not* the same as EdgeInsets's own top/right/bottom/left
-        // field order coincidence: it's deliberate, matching the CSS spec's
-        // own clockwise-from-top convention.
+        // "top right bottom left" -- the CSS shorthand order, matching the
+        // spec's clockwise-from-top convention (not a coincidence with
+        // EdgeInsets's field order).
         std::string toCss(const EdgeInsets& insets) {
             std::ostringstream out;
             out << insets.top << "px " << insets.right << "px "
@@ -52,15 +51,11 @@ namespace lumina::style {
             return out.str();
         }
 
-        // Five preset shadows, each larger/softer/more diffuse than the
-        // last -- see Style::elevation's own doc comment for the
-        // reasoning. Index 0 is level 1 (level 0 means "no shadow at
-        // all," handled by the caller before this table is even
-        // consulted -- see toCss(const Style&) below). A neutral black,
-        // not theme-derived: a drop shadow reads as physical depth (space
-        // between the page and a raised surface), not a themed accent, so
-        // it stays the same regardless of which Theme -- or none at all
-        // -- a caller is using.
+        // Five preset shadows, each larger/softer than the last -- see
+        // Style::elevation. Index 0 is level 1 (level 0 = no shadow,
+        // handled by the caller before this table is consulted). Neutral
+        // black, not theme-derived -- a drop shadow reads as physical
+        // depth, not a themed accent.
         constexpr const char* kElevationShadows[5] = {
             "0 1px 3px rgba(0,0,0,0.24)",
             "0 2px 6px rgba(0,0,0,0.24)",

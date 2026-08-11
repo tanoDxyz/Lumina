@@ -15,33 +15,22 @@
 #include "lumina/style/Style.h"
 
 namespace lumina::widgets {
-    // Line/Bar/Pie charts, rendered as plain SVG generated *server-side*
-    // in C++ -- no client-side charting library, no <canvas>, no new
-    // client JS of any kind.
+    // Line/Bar/Pie charts, rendered as plain SVG generated server-side in
+    // C++ -- no client-side charting library, no <canvas>, no new client JS.
     //
     // @par Why SVG-from-C++ rather than Chart.js/ECharts
-    // Every other widget in this catalog is server-rendered markup that
-    // the client only ever patches (see the repo README's "no client-side
-    // virtual DOM" note and Server.hpp's own doc comment). A real
-    // charting library would invert that for this one widget: the server
-    // would ship *data* instead of markup, and a pile of client JS would
-    // own what's actually on screen -- a second, parallel rendering model
-    // living alongside the diff/patch pipeline, with its own update path
-    // that diffTrees() knows nothing about. SVG sidesteps all of it: a
-    // chart is just markup like everything else, so it diffs, patches,
-    // and themes exactly like a Table or a ListView does, and a data
-    // change re-renders through the pipeline that already exists rather
-    // than around it. It also keeps www/index.html dependency-free (no
-    // bundled library, no CDN, nothing to keep versioned).
+    // Every other widget here is server-rendered markup the client only
+    // patches. A real charting library would invert that: the server
+    // ships data, and client JS owns what's on screen -- a second
+    // rendering model alongside the diff/patch pipeline. SVG avoids this:
+    // a chart is markup like anything else, so it diffs, patches, and
+    // themes like a Table or ListView, and keeps www/index.html
+    // dependency-free.
     //
-    // The tradeoff, stated plainly: no built-in interactivity (hover
-    // tooltips, click-to-zoom, drag-to-pan, animated transitions) -- those
-    // are what a real charting library buys you, and they'd need either
-    // client JS or a server round trip per mouse move. This widget
-    // deliberately covers the "display this data" case, which is the
-    // overwhelming majority of dashboard charting, and leaves the
-    // interactive case to a caller who genuinely needs it (Style::rawCss
-    // and Attributes remain the escape hatches, same as everywhere else).
+    // The tradeoff: no built-in interactivity (hover tooltips, zoom, pan,
+    // animated transitions) -- that's what a real charting library buys
+    // you. This widget covers the "display this data" case; a caller
+    // needing more can reach for Style::rawCss/Attributes as usual.
     class Chart {
         public:
             enum class Kind { Line, Bar, Pie };
@@ -55,21 +44,19 @@ namespace lumina::widgets {
                 std::vector<double> values;
                 // Unset picks a color from a built-in palette by series
                 // index -- see Chart.cpp's defaultSeriesColor(). Set it to
-                // pull from a Theme (theme.primary, theme.success, ...)
-                // like any other widget's colors.
+                // pull from a Theme instead, like any other widget's colors.
                 std::optional<lumina::style::Color> color;
             };
 
             Chart(std::string id, Kind kind, float widthPx = 480.0f, float heightPx = 260.0f);
 
-            // See Button::~Button()'s doc comment -- same mechanism.
+            // Auto-attaches to the enclosing builder scope, same as
+            // Button::~Button().
             ~Chart();
 
             // X-axis category labels (Line/Bar) or slice labels (Pie).
-            // A series longer than `labels` simply renders its extra
-            // points unlabeled rather than erroring -- same "a normal
-            // state to be in, not an error" stance as ListView's
-            // out-of-range slots.
+            // A series longer than `labels` renders its extra points
+            // unlabeled rather than erroring.
             Chart& setLabels(std::vector<std::string> newLabels);
             Chart& addSeries(Series series);
 
@@ -84,21 +71,16 @@ namespace lumina::widgets {
             lumina::style::Style& style() { return visualStyle; }
             const lumina::style::Style& style() const { return visualStyle; }
 
-            // Extra HTML attributes beyond Style -- see Button::attributes()
-            // for the full explanation.
+            // Extra HTML attributes beyond Style -- see Button::attributes().
             lumina::style::Attributes& attributes() { return customAttributes; }
             const lumina::style::Attributes& attributes() const { return customAttributes; }
 
             // Produces this chart's <svg> markup for its current data.
             //
-            // Deliberately NOT keyed per-element internally: the whole
-            // chart is one leaf VNode, so any data change re-sends the
-            // full (small -- a few KB of SVG path data) markup as one
-            // SetOutputOp rather than a pile of per-bar/per-point patches.
-            // Finer-grained keying would only pay off if a chart changed
-            // one bar at a time, which isn't how chart data typically
-            // moves; a whole new dataset is the normal case, and that's a
-            // full replace either way.
+            // Not keyed per-element: the whole chart is one leaf VNode, so
+            // a data change re-sends the full markup as one SetOutputOp
+            // rather than per-bar/per-point patches. A whole new dataset
+            // is the normal case anyway, which is a full replace either way.
             lumina::core::VNode build() const;
 
         private:
@@ -115,26 +97,20 @@ namespace lumina::widgets {
     };
 
     // Implementation detail shared with LiveChart -- not part of the
-    // public widget API (nothing outside this catalog's own .cpp files
-    // should call it directly).
+    // public widget API.
     namespace detail {
         // Draws everything inside a chart's plot area -- gridlines, bars,
         // line/points, pie slices, axis labels, legend -- as inner SVG
-        // markup with NO outer <svg ...>...</svg> wrapper: the caller
-        // owns that (its id, dimensions, Style, and Attributes differ per
-        // widget), this owns only the data-driven drawing that Chart and
-        // LiveChart would otherwise duplicate byte-for-byte. Pulled out
-        // of Chart::build() verbatim, not reimplemented -- see Chart.cpp
-        // for the actual logic and its own inline commentary.
+        // markup with no outer <svg> wrapper (the caller owns that, since
+        // id/dimensions/Style/Attributes differ per widget). Shared so
+        // Chart and LiveChart don't duplicate this drawing logic.
         //
         // @param lastLinePointsOut When non-null and `kind` is Line,
         //        filled with the final on-screen (x, y) pixel coordinate
         //        of each series' most recent point, in series order --
-        //        what LiveChart needs to draw a "new data just arrived"
-        //        pulse without recomputing this chart's own padding/scale
-        //        math a second time. Left untouched for Bar/Pie (a pulse
-        //        on a bar or a pie slice isn't a well-defined single
-        //        point the same way a line's newest sample is).
+        //        what LiveChart needs to draw a "new data arrived" pulse
+        //        without recomputing padding/scale math itself. Left
+        //        untouched for Bar/Pie.
         std::string renderChartInner(
             Chart::Kind kind, float widthPx, float heightPx,
             const std::vector<std::string>& labels, const std::vector<Chart::Series>& series,

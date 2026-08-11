@@ -1,19 +1,14 @@
 // Image: a "next image" gallery -- one State<int> indexing into a fixed
 // local array of placeholder image URLs, one Image showing the current one,
-// one Label showing its alt text. Same shape as button_example.cpp (see
-// that file's own top comment for the general pattern every widget-gallery
-// example follows): runImageDsl() and runImageExplicit() build and serve
-// the identical app two different ways, and main() picks between them via
-// `--style=dsl|explicit` (default: dsl) using the shared dispatcher in
+// one Label showing its alt text. Like every widget example:
+// runImageDsl()/runImageExplicit() build and serve the same app two ways,
+// picked by main() via `--style=dsl|explicit` (default: dsl) through
 // support/ExampleCli.h.
 //
-// Image has no events of its own (see Image.h) -- there's nothing to
-// subscribe to on the widget itself, so like every other passive widget in
-// this gallery it's driven from a Button's onClick() instead, exactly like
-// button_example.cpp's own click handler. The URLs below point at
-// picsum.photos, a well-known stable placeholder-image service; this demo
-// only cares that `src` renders as a real <img src="...">, not that any
-// particular bytes actually load in whatever environment runs it.
+// Image has no events of its own, so it's driven from a Button's
+// onClick(). URLs point at picsum.photos (a stable placeholder-image
+// service); this demo only cares that `src` renders as a real
+// `<img src="...">`.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/core/State.h"
 #include "lumina/layouts/Column.h"
@@ -47,39 +42,25 @@ namespace {
         {"https://picsum.photos/id/1025/400/300", "A dog wearing a knitted hat"},
     }};
 
-    // Builder DSL version: a bare `Widget(...)` statement, written inside
-    // Column's body lambda, attaches itself as a child automatically -- no
-    // `.addChild()` call anywhere below. See lumina/core/Builder.h for the
-    // mechanism, and its own @warning for the one sharp edge (a *named*
-    // local registers when it goes out of scope, not at the line it's
-    // declared) worth knowing before reaching for this on a bigger tree.
+    // Builder DSL version: a bare `Widget(...)` statement inside Column's
+    // body lambda attaches itself as a child automatically -- no
+    // `.addChild()` below. See lumina/core/Builder.h for the mechanism.
     int runImageDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
         lumina::core::State<int> imageIndex(0);
 
-        // Called fresh on every render -- there's no persistent widget
-        // tree anywhere, just plain C++ describing what the page should
-        // look like *right now* (see State<T>'s own doc comment for why
-        // that's the model everywhere in Lumina, not just here).
+        // Called fresh on every render -- no persistent widget tree, just
+        // plain C++ describing what the page looks like right now.
         auto buildUi = [&] {
             const GalleryEntry& current = kImages[imageIndex.get()];
             return Column(ColumnProps{.id = "app-root", .gap = 16}, [&] {
                 Image("gallery-image", current.url, current.alt);
                 Label("gallery-caption", current.alt);
-                // Button::onClick() registers with whatever Server is
-                // *currently running* (see EventBinding.h) -- but this
-                // first buildUi() call happens as an argument to the
-                // Server constructor below, i.e. before that Server
-                // exists, so this first .onClick() call is a no-op
-                // (nothing to register with yet). That's fine: this
-                // first build's only job is producing the static page's
-                // initial HTML, not wiring anything live, and by the
-                // time any real click could possibly arrive -- which
-                // needs a browser to load the page and open a WebSocket
-                // connection first -- the Server has long since finished
-                // constructing, and every buildUi() call after this one
-                // correctly registers the handler.
+                // Registers with whatever Server is currently running --
+                // this first buildUi() call happens before the Server
+                // below exists, so this registration is a harmless no-op;
+                // every later buildUi() call registers correctly.
                 Button("next-image-btn", "Next Image").onClick([&imageIndex](const std::string&) {
                     imageIndex.update([](int i) { return (i + 1) % static_cast<int>(kImages.size()); });
                 });
@@ -88,13 +69,9 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Server::renderOn() (see its own doc comment in Server.hpp) folds
-        // "re-render on imageIndex changing, and also on every connection
-        // open/close" into one call -- equivalent to the explicit
-        // subscribe()+onConnectionsChanged() pair spelled out by hand in
-        // button_example.cpp (examples/button_example.cpp), which remains
-        // the from-scratch reference for what this convenience actually
-        // does under the hood.
+        // Folds "re-render on imageIndex changing, plus on connection
+        // open/close" into one call -- see button_example.cpp for the
+        // explicit subscribe()+onConnectionsChanged() pair this replaces.
         server.renderOn(buildUi, imageIndex);
 
         server.runWithSignalHandling();
@@ -130,8 +107,6 @@ namespace {
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
 
-        // Identical wiring to runImageDsl() above -- see its own comment
-        // for what Server::renderOn() is actually doing.
         server.renderOn(buildUi, imageIndex);
 
         server.runWithSignalHandling();

@@ -18,11 +18,9 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode GlowButton::build() const {
-        // `glowColor` becomes this button's effective `color` unless a
-        // caller already set style().textColor themselves -- the glow
-        // (a plain `box-shadow: ... currentColor` rule in
-        // www/index.html) then just follows whichever one applies, with
-        // no separate "glow color" CSS property needed at all.
+        // `glowColor` becomes the effective color unless the caller
+        // already set style().textColor -- the glow's box-shadow (in
+        // www/index.html) then just follows whichever one applies.
         lumina::style::Style effectiveStyle = visualStyle;
         if (!effectiveStyle.textColor) {
             effectiveStyle.textColor = glowColor;

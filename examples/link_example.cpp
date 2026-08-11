@@ -1,15 +1,11 @@
-// Link: two static hyperlinks. Unlike every other file in this gallery (see
-// button_example.cpp's own top comment for the general two-function/two-
-// style pattern all of them follow), this demo has no State. Link.h is
-// explicit that a Link renders a real `<a href="...">` with no
-// `data-lumina-event` attribute at all -- a click just navigates the
-// browser directly, the same as any ordinary web page, and nothing round-
-// trips back to the server for it to react to. So, like Divider, this demo
-// is intentionally static: it exists to show how Link looks and build()s,
-// not to demonstrate reactivity. runLinkDsl() and runLinkExplicit() still
-// build and serve the identical app two different ways, and main() picks
-// between them via `--style=dsl|explicit` (default: dsl) using the shared
-// dispatcher in support/ExampleCli.h.
+// Link: two static hyperlinks. Unlike every other example here, this demo
+// has no State: a Link renders a real `<a href="...">` with no
+// `data-lumina-event` attribute, so a click just navigates the browser
+// directly and nothing round-trips to the server. Like Divider, it's
+// intentionally static -- it exists to show how Link build()s, not to
+// demonstrate reactivity. Still follows the same two-function/two-style
+// shape: runLinkDsl()/runLinkExplicit(), picked by main() via
+// `--style=dsl|explicit` (default: dsl) through support/ExampleCli.h.
 #include "lumina/config/ConfigLoader.hpp"
 #include "lumina/layouts/Column.h"
 #include "lumina/net/Server.hpp"
@@ -22,21 +18,15 @@ using lumina::layouts::ColumnProps;
 using lumina::widgets::Link;
 
 namespace {
-    // Builder DSL version: a bare `Widget(...)` statement, written inside
-    // Column's body lambda, attaches itself as a child automatically -- no
-    // `.addChild()` call anywhere below. See lumina/core/Builder.h for the
-    // mechanism, and its own @warning for the one sharp edge (a *named*
-    // local registers when it goes out of scope, not at the line it's
-    // declared) worth knowing before reaching for this on a bigger tree.
+    // Builder DSL version: a bare `Widget(...)` statement inside Column's
+    // body lambda attaches itself as a child automatically -- no
+    // `.addChild()` below. See lumina/core/Builder.h for the mechanism.
     int runLinkDsl(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
-        // Called once to produce the page's HTML -- there's no State here
-        // and the tree never changes after construction, so unlike every
-        // other example in this gallery there's nothing to re-render on;
-        // buildUi still exists as a plain lambda purely so both
-        // constructing the Server below and reusing the exact same tree-
-        // building code stay consistent with the rest of the gallery.
+        // No State here, and the tree never changes -- buildUi is still a
+        // plain lambda purely to stay consistent with the rest of the
+        // gallery.
         auto buildUi = [&] {
             return Column(ColumnProps{.id = "app-root", .gap = 16}, [&] {
                 Link("docs-link", "Documentation", "https://example.com/docs");
@@ -45,18 +35,12 @@ namespace {
         };
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
-
-        // No State here -- the tree never changes after construction, so
-        // there's nothing to re-render on. Still need the Server actually
-        // running to serve the page at all.
         server.runWithSignalHandling();
         return 0;
     }
 
-    // Explicit version: the exact same app, built the traditional way --
-    // every widget a named local, attached via `.addChild()` -- instead of
-    // the builder DSL above. Produces an identical VNode tree; compare
-    // against runLinkDsl() line for line.
+    // Explicit version: the exact same app, built the traditional way.
+    // Compare against runLinkDsl() line for line.
     int runLinkExplicit(int argc, char** argv) {
         auto config = lumina::config::ConfigLoader::load(argc, argv);
 
@@ -72,10 +56,6 @@ namespace {
         };
 
         lumina::net::Server<false> server(std::move(config), buildUi().getOutput());
-
-        // No State here -- the tree never changes after construction, so
-        // there's nothing to re-render on. Still need the Server actually
-        // running to serve the page at all.
         server.runWithSignalHandling();
         return 0;
     }

@@ -12,11 +12,10 @@ namespace lumina::core {
     namespace {
         void diffNode(const VNode& oldNode, const VNode& newNode, std::vector<PatchOp>& patches);
 
-        // Matches children by id rather than position, so a child list
-        // that gained, lost, or reordered entries produces Add/Remove ops
-        // for exactly the ones that actually changed instead of treating
-        // the whole list as replaced. Recurses into every id present in
-        // both lists via diffNode.
+        // Matches children by id rather than position, so a list that
+        // gained, lost, or reordered entries produces Add/Remove ops only
+        // for what actually changed. Recurses into ids present in both
+        // lists via diffNode.
         void diffChildren(const VNode& oldParent, const VNode& newParent, std::vector<PatchOp>& patches) {
             std::unordered_map<std::string, const VNode*> oldById;
             oldById.reserve(oldParent.getChildren().size());
@@ -52,11 +51,10 @@ namespace lumina::core {
 
             if (newNode.getOwnValue().has_value()) {
                 // Value-bearing form control (TextInput/TextArea/
-                // NumberInput/Slider) -- handled before the leaf/container
-                // branch below, and unconditionally returns without ever
-                // emitting a SetOutputOp for this node, regardless of what
-                // else about `output` changed. See VNode::getOwnValue()'s
-                // doc comment for the precondition this relies on.
+                // NumberInput/Slider) -- handled before the leaf/
+                // container branch, returns without ever emitting a
+                // SetOutputOp. See VNode::getOwnValue() for the
+                // precondition this relies on.
                 if (oldNode.getOwnStyle() != newNode.getOwnStyle()) {
                     patches.push_back(SetStyleOp{newNode.getId(), newNode.getOwnStyle()});
                 }
@@ -75,12 +73,9 @@ namespace lumina::core {
                 return;
             }
 
-            // A container's own wrapper style, its own custom attributes,
-            // and its children's content are independent axes -- any
-            // subset can change in the same render (e.g. a Theme switch
-            // touches both #app-root's own background and every child's
-            // text color), so each gets checked and patched independently
-            // rather than one implying the others.
+            // Container style, custom attributes, and children's content
+            // are independent axes -- any subset can change in the same
+            // render, so each is checked and patched independently.
             if (oldNode.getOwnStyle() != newNode.getOwnStyle()) {
                 patches.push_back(SetStyleOp{newNode.getId(), newNode.getOwnStyle()});
             }
@@ -124,9 +119,9 @@ namespace lumina::core {
         std::vector<PatchOp> patches;
 
         if (oldTree.getId() != newTree.getId()) {
-            // The root itself was swapped for a different node -- there's
-            // no shared parent id to address an Add/Remove against, so the
-            // only meaningful patch is replacing the root's own content.
+            // Root was swapped for a different node -- no shared parent
+            // id to address an Add/Remove against, so the only
+            // meaningful patch is replacing the root's content.
             patches.push_back(SetOutputOp{newTree.getId(), newTree.getOutput()});
             return patches;
         }

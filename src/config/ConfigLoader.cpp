@@ -27,12 +27,54 @@ bool isFlag(std::string_view arg, std::string_view name) {
     return arg.size() > name.size() && arg.starts_with(name) && arg[name.size()] == '=';
 }
 
-std::uint16_t parsePort(std::string_view text) {
-    int value = std::stoi(std::string(text));
+// Splits a comma-separated CLI value, dropping empty entries -- so a
+// stray trailing comma ("a,b,") doesn't produce a bogus empty rule
+// (isAddressAllowed() treats an empty *vector* as unrestricted, not an
+// empty *entry* as match-nothing).
+std::vector<std::string> splitCommaList(std::string_view text) {
+    std::vector<std::string> result;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        const auto comma = text.find(',', start);
+        const auto end = comma == std::string_view::npos ? text.size() : comma;
+        if (end > start) result.emplace_back(text.substr(start, end - start));
+        if (comma == std::string_view::npos) break;
+        start = comma + 1;
+    }
+    return result;
+}
+
+// Parses `text` as an integer for `flagName`; error message names the
+// flag instead of repeating std::stoll's unhelpful default text.
+long long parseIntFlag(std::string_view flagName, std::string_view text) {
+    try {
+        return std::stoll(std::string(text));
+    } catch (const std::exception&) {
+        throw std::invalid_argument(
+            std::string(flagName) + " expects an integer, got '" + std::string(text) + "'");
+    }
+}
+
+// Shared by the CLI and JSON paths: rejects a port outside 1-65535
+// instead of silently wrapping (e.g. -1 -> 65535 via a plain cast).
+std::uint16_t validatePortRange(long long value) {
     if (value < 1 || value > 65535) {
-        throw std::invalid_argument("port must be between 1 and 65535, got " + std::string(text));
+        throw std::invalid_argument("port must be between 1 and 65535, got " + std::to_string(value));
     }
     return static_cast<std::uint16_t>(value);
+}
+
+std::uint16_t parsePort(std::string_view text) {
+    return validatePortRange(parseIntFlag("--port", text));
+}
+
+// Same idea as validatePortRange(): rejects a negative value instead of
+// letting it wrap to a huge unsigned number, defeating the upload cap.
+std::uint64_t validateUploadBytesRange(long long value) {
+    if (value <= 0) {
+        throw std::invalid_argument("maxUploadBytes must be positive, got " + std::to_string(value));
+    }
+    return static_cast<std::uint64_t>(value);
 }
 
 void mergeFromFile(ServerConfig& config, const std::string& path) {
@@ -48,22 +90,35 @@ void mergeFromFile(ServerConfig& config, const std::string& path) {
         throw std::invalid_argument("config file '" + path + "' is not valid JSON: " + error.what());
     }
 
-    if (json.contains("host")) config.host = json.at("host").get<std::string>();
-    if (json.contains("port")) config.port = json.at("port").get<std::uint16_t>();
-    if (json.contains("logLevel")) config.logLevel = json.at("logLevel").get<std::string>();
-    if (json.contains("staticRoot")) config.staticRoot = json.at("staticRoot").get<std::string>();
-    if (json.contains("tickIntervalMs")) {
-        config.tickInterval = std::chrono::milliseconds(json.at("tickIntervalMs").get<std::int64_t>());
-    }
-    if (json.contains("maxUploadBytes")) {
-        config.maxUploadBytes = json.at("maxUploadBytes").get<std::uint64_t>();
-    }
-    if (json.contains("ssl")) {
-        const auto& ssl = json.at("ssl");
-        if (ssl.contains("enabled")) config.ssl.enabled = ssl.at("enabled").get<bool>();
-        if (ssl.contains("certFile")) config.ssl.certFile = ssl.at("certFile").get<std::string>();
-        if (ssl.contains("keyFile")) config.ssl.keyFile = ssl.at("keyFile").get<std::string>();
-        if (ssl.contains("passphrase")) config.ssl.passphrase = ssl.at("passphrase").get<std::string>();
+    // One try/catch around all fields: a wrong JSON type throws
+    // nlohmann::json::type_error, caught below and rewrapped with the
+    // config path so the error says what file/field is at fault.
+    // `port`/`maxUploadBytes` read as `long long` first and go through
+    // validatePortRange()/validateUploadBytesRange(), since nlohmann's
+    // direct uint conversion is an unchecked static_cast.
+    try {
+        if (json.contains("host")) config.host = json.at("host").get<std::string>();
+        if (json.contains("port")) config.port = validatePortRange(json.at("port").get<long long>());
+        if (json.contains("logLevel")) config.logLevel = json.at("logLevel").get<std::string>();
+        if (json.contains("staticRoot")) config.staticRoot = json.at("staticRoot").get<std::string>();
+        if (json.contains("tickIntervalMs")) {
+            config.tickInterval = std::chrono::milliseconds(json.at("tickIntervalMs").get<std::int64_t>());
+        }
+        if (json.contains("maxUploadBytes")) {
+            config.maxUploadBytes = validateUploadBytesRange(json.at("maxUploadBytes").get<long long>());
+        }
+        if (json.contains("allowedRemoteAddresses")) {
+            config.allowedRemoteAddresses = json.at("allowedRemoteAddresses").get<std::vector<std::string>>();
+        }
+        if (json.contains("ssl")) {
+            const auto& ssl = json.at("ssl");
+            if (ssl.contains("enabled")) config.ssl.enabled = ssl.at("enabled").get<bool>();
+            if (ssl.contains("certFile")) config.ssl.certFile = ssl.at("certFile").get<std::string>();
+            if (ssl.contains("keyFile")) config.ssl.keyFile = ssl.at("keyFile").get<std::string>();
+            if (ssl.contains("passphrase")) config.ssl.passphrase = ssl.at("passphrase").get<std::string>();
+        }
+    } catch (const nlohmann::json::exception& error) {
+        throw std::invalid_argument("config file '" + path + "' has an invalid field: " + error.what());
     }
 }
 
@@ -91,13 +146,15 @@ void mergeFromArgs(ServerConfig& config, int argc, char** argv) {
         } else if (isFlag(arg, "--passphrase")) {
             config.ssl.passphrase = std::string(valueOf(arg));
         } else if (isFlag(arg, "--tick-ms")) {
-            config.tickInterval = std::chrono::milliseconds(std::stoll(std::string(valueOf(arg))));
+            config.tickInterval = std::chrono::milliseconds(parseIntFlag("--tick-ms", valueOf(arg)));
         } else if (isFlag(arg, "--log-level")) {
             config.logLevel = std::string(valueOf(arg));
         } else if (isFlag(arg, "--static-root")) {
             config.staticRoot = std::string(valueOf(arg));
         } else if (isFlag(arg, "--max-upload-bytes")) {
-            config.maxUploadBytes = std::stoull(std::string(valueOf(arg)));
+            config.maxUploadBytes = validateUploadBytesRange(parseIntFlag("--max-upload-bytes", valueOf(arg)));
+        } else if (isFlag(arg, "--allowed-remote-addresses")) {
+            config.allowedRemoteAddresses = splitCommaList(valueOf(arg));
         } else {
             throw std::invalid_argument("unrecognized argument: " + std::string(arg));
         }
@@ -145,6 +202,11 @@ void ConfigLoader::printUsage() {
         "  --static-root=PATH  Directory containing index.html (default: www)\n"
         "  --max-upload-bytes=N  Hard cap on one upload's body size, in bytes\n"
         "                      (default: 20971520, i.e. 20 MiB)\n"
+        "  --allowed-remote-addresses=IP,IP,...  Only these remote addresses may\n"
+        "                      connect (default: unrestricted); entries may be\n"
+        "                      exact IPs (\"127.0.0.1\") or IPv4 CIDR ranges\n"
+        "                      (\"10.0.0.0/24\"); see Server::onConnectionAttempt()\n"
+        "                      for custom logic\n"
         "  --help              Show this message\n";
 }
 

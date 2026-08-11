@@ -37,12 +37,9 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Calendar::build() const {
-        // All of this month's real "what day of the week does this start
-        // on, how many days does it have, what's the neighboring month"
-        // math is <chrono> calendar arithmetic -- see this class's own
-        // top comment for why that beats hand-rolling leap-year/days-in-
-        // month logic (DatePicker has none of its own to reuse; it
-        // delegates entirely to the browser's native date input).
+        // What day of the week the month starts on, how many days it
+        // has, and its neighboring months -- all via <chrono> calendar
+        // arithmetic rather than hand-rolled leap-year/days-in-month logic.
         const chrono::year_month ym{chrono::year{year}, chrono::month{static_cast<unsigned>(month)}};
         const chrono::year_month_day_last lastOfMonth = ym / chrono::last;
         const unsigned daysInMonth = static_cast<unsigned>(lastOfMonth.day());
@@ -55,11 +52,9 @@ namespace lumina::widgets {
         const chrono::year_month nextYm = ym + chrono::months{1};
 
         // Rounded up to a whole number of weeks -- 5 rows for most
-        // months, 6 for ones where the 1st falls late enough in the week
-        // that the month's own days don't fit in 5. Never padded to a
-        // fixed 6 regardless -- an unnecessary blank row is exactly the
-        // kind of "technically fine, looks sloppy" detail this class's
-        // own doc comment calls out truncation/edge handling for.
+        // months, 6 when the 1st falls late enough in the week that the
+        // days don't fit in 5. Never padded to a fixed 6, to avoid an
+        // unnecessary blank row.
         const unsigned totalCells = ((leadingBlanks + daysInMonth + 6) / 7) * 7;
         const unsigned trailingBlanks = totalCells - leadingBlanks - daysInMonth;
 
@@ -71,9 +66,8 @@ namespace lumina::widgets {
         html += customAttributes.toHtml() + ">";
 
         // Header: prev/next arrows around "Month Year" -- both arrows
-        // report the *destination* month directly (see onNavigate()'s
-        // own doc comment), so Dec -> Jan year rollover is never
-        // something application code has to get right by hand.
+        // report the destination month directly, so Dec -> Jan rollover
+        // isn't something application code has to get right by hand.
         html += "<div style=\"display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;\">";
         html += "<button type=\"button\" value=\"" + isoYearMonth(prevYm) +
                 "\" data-lumina-event=\"click\" data-lumina-target=\"" + id +
@@ -93,10 +87,8 @@ namespace lumina::widgets {
         }
 
         // Previous month's trailing days -- inert (a plain <div>, not a
-        // <button>): clicking "the 28th" when it's grayed out at the
-        // start of this grid is ambiguous about which month it means, so
-        // this widget doesn't offer it as an action at all rather than
-        // guess.
+        // <button>): clicking a grayed-out day is ambiguous about which
+        // month it means, so it's not offered as an action.
         for (unsigned i = 0; i < leadingBlanks; ++i) {
             const unsigned dayNum = prevDaysInMonth - leadingBlanks + 1 + i;
             html += "<div style=\"padding:6px 0;opacity:0.3;\">" + std::to_string(dayNum) + "</div>";
@@ -127,8 +119,7 @@ namespace lumina::widgets {
             html += "</button>";
         }
 
-        // Next month's leading days -- inert, same reasoning as the
-        // previous month's trailing ones above.
+        // Next month's leading days -- inert, same reasoning as above.
         for (unsigned i = 1; i <= trailingBlanks; ++i) {
             html += "<div style=\"padding:6px 0;opacity:0.3;\">" + std::to_string(i) + "</div>";
         }

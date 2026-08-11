@@ -17,16 +17,11 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Checkbox::build() const {
-        // The <label> is the root element and carries `id` -- matching
-        // every other widget's contract that the VNode's id addresses the
-        // single root tag its whole markup replaces on a SetOutputOp
-        // patch. data-lumina-event also lives here, not on the inner
-        // <input>: a "change" event on the input bubbles up to the label
-        // (standard DOM behavior for form controls), so the client's
-        // single listener still catches it -- see www/index.html's
-        // event.target vs `el` handling, which reads the *value* from
-        // whichever element actually changed but reports the *id* of
-        // whichever element the listener is attached to.
+        // <label> is the root element and carries `id`, matching every
+        // widget's contract that the VNode's id addresses the single root
+        // tag it patches. data-lumina-event also lives here, not on the
+        // inner <input>: a "change" event bubbles from the input up to
+        // the label, so the client's single listener still catches it.
         std::string html = "<label id=\"" + id + "\" class=\"lumina-checkbox\" data-lumina-event=\"change\"";
         const std::string css = lumina::style::toCss(visualStyle);
         if (!css.empty()) {

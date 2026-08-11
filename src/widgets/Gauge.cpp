@@ -25,12 +25,10 @@ namespace lumina::widgets {
             float y;
         };
 
-        // `angle` in radians, 0 = rightmost point, increasing
-        // counterclockwise (standard math convention) -- the `- r*sin`
-        // (not `+`) is what turns that into "bulges upward" in SVG's
-        // y-down coordinate system: angle=pi/2 (theoretically "up" in
-        // math convention) lands at cy-r, above the baseline, which is
-        // what a gauge's arc is supposed to do.
+        // `angle` in radians, standard math convention (0 = right,
+        // increasing counterclockwise). The `- r*sin` (not `+`) accounts
+        // for SVG's y-down coordinate system, so angle=pi/2 lands above
+        // the baseline as a gauge arc expects.
         Point pointOnArc(float cx, float cy, float r, double angle) {
             return {cx + static_cast<float>(r * std::cos(angle)), cy - static_cast<float>(r * std::sin(angle))};
         }
@@ -42,18 +40,11 @@ namespace lumina::widgets {
             return std::numbers::pi * (1.0 - std::clamp(f, 0.0, 1.0));
         }
 
-        // One stroked arc segment from `fromAngle` to `toAngle`
-        // (fromAngle > toAngle -- i.e. left-to-right/clockwise, see
-        // pointOnArc's own doc comment). Nudges a sweep at or past 180
-        // degrees by a visually-imperceptible epsilon first -- SVG's arc
-        // command is ambiguous/degenerate at exactly 180 degrees (the
-        // same problem Chart.cpp's own pie chart hits at exactly 360,
-        // solved there with a circle fallback; here a tiny nudge is
-        // simpler and keeps every sweep on the same single-arc-command
-        // path rather than needing a second segment to split an exact
-        // semicircle in two), which is also what makes the large-arc
-        // flag always 0 below -- a sweep kept strictly under 180 never
-        // needs it.
+        // One stroked arc from `fromAngle` to `toAngle` (fromAngle >
+        // toAngle, i.e. left-to-right/clockwise). Sweeps at or past 180
+        // degrees are nudged by an imperceptible epsilon first -- SVG's
+        // arc command is degenerate at exactly 180 -- which is also why
+        // the large-arc flag below can always be 0.
         std::string arcSegment(float cx, float cy, float r, double fromAngle, double toAngle,
                                 const std::string& color, float strokeWidth, float opacity = 1.0f) {
             if (fromAngle - toAngle >= std::numbers::pi - 1e-3) {
@@ -77,9 +68,8 @@ namespace lumina::widgets {
     }
 
     lumina::core::VNode Gauge::build() const {
-        // kValuePad reserves a band below the semicircle's flat baseline
-        // for the numeric readout, so the label never overlaps the arc
-        // itself regardless of how large the needle/zones get.
+        // kValuePad reserves a band below the baseline for the numeric
+        // readout, so the label never overlaps the arc.
         constexpr float kValuePad = 34.0f;
         constexpr float kSidePad = 12.0f;
         constexpr float kTopPad = 10.0f;
@@ -89,8 +79,7 @@ namespace lumina::widgets {
         const float baselineY = heightPx - kValuePad;
         const float radius = std::min(widthPx / 2.0f - kSidePad, baselineY - kTopPad);
 
-        // Floored the same way Chart.cpp's own maxValueOf() avoids a
-        // divide-by-zero for a degenerate all-equal range.
+        // Floored to avoid divide-by-zero for a degenerate min==max range.
         const double range = maxValue > minValue ? maxValue - minValue : 1.0;
         const double fraction = std::clamp((value - minValue) / range, 0.0, 1.0);
 
@@ -104,10 +93,9 @@ namespace lumina::widgets {
         }
         svg += customAttributes.toHtml() + ">";
 
-        // Track: the caller's threshold zones, each its own colored
-        // segment, or (no zones set) one plain neutral arc -- same
-        // "faint neutral chrome" convention Chart's own gridlines use
-        // (stroke-opacity 0.15 on currentColor).
+        // Track: the caller's zones as colored segments, or one plain
+        // neutral arc if none set (stroke-opacity 0.15 on currentColor,
+        // same convention as Chart's gridlines).
         if (zones.empty()) {
             svg += arcSegment(cx, baselineY, radius, angleForFraction(0.0), angleForFraction(1.0), "currentColor",
                               kStrokeWidth, 0.15f);
@@ -124,8 +112,7 @@ namespace lumina::widgets {
                 }
                 previousUpTo = zone.upTo;
             }
-            // Leftover range past the last zone, if any -- neutral, same
-            // "not an error" stance as Zone's own doc comment.
+            // Leftover range past the last zone renders neutral.
             if (previousUpTo < maxValue) {
                 const double fStart = std::clamp((previousUpTo - minValue) / range, 0.0, 1.0);
                 svg += arcSegment(cx, baselineY, radius, angleForFraction(fStart), angleForFraction(1.0),
@@ -133,10 +120,9 @@ namespace lumina::widgets {
             }
         }
 
-        // Needle: a plain line from center to just inside the track,
-        // plus a small hub circle -- kept short of the track's own inner
-        // edge (radius - half the stroke width) so its tip never pokes
-        // out past the arc it's pointing at.
+        // Needle: a line from center to just inside the track, plus a
+        // hub circle -- kept short of the track's inner edge so its tip
+        // never pokes past the arc.
         const double needleAngle = angleForFraction(fraction);
         const float needleLength = radius - kStrokeWidth * 0.5f - 4.0f;
         const Point needleTip = pointOnArc(cx, baselineY, needleLength, needleAngle);

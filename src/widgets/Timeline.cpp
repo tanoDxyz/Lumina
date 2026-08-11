@@ -11,10 +11,8 @@
 
 namespace lumina::widgets {
     namespace {
-        // Same categorical palette Chart.cpp's own defaultSeriesColor()
-        // uses, duplicated rather than shared -- see LiveChart.cpp's own
-        // copy of this for the "why duplicate seven lines of pure data"
-        // reasoning, identical here.
+        // Same categorical palette as Chart.cpp's defaultSeriesColor(),
+        // duplicated rather than shared (a few lines of pure data).
         lumina::style::Color defaultEntryColor(std::size_t index) {
             static const lumina::style::Color palette[] = {
                 lumina::style::Color::rgb(0x4c, 0x8d, 0xff), // blue
@@ -55,13 +53,11 @@ namespace lumina::widgets {
             const bool isLast = i + 1 == entries.size();
             const auto color = entry.color ? *entry.color : defaultEntryColor(i);
 
-            // A continuous connector line down the left edge is just a
-            // border-left on every entry but the last -- consecutive
-            // entries' borders touch, reading as one unbroken line,
-            // without any flex-stretch math to keep in sync with each
-            // entry's actual (variable, description-dependent) height.
-            // The dot sits on top of that line via a small negative
-            // left offset that centers a 10px dot on a 2px border.
+            // The connector line is a border-left on every entry but the
+            // last -- consecutive borders touch, reading as one line,
+            // with no flex-stretch math needed to match variable entry
+            // heights. The dot sits on top via a small negative left
+            // offset centering it on the 2px border.
             std::string entryHtml = std::format(
                 "<div id=\"{}\" style=\"position:relative;padding:0 0 {}px 22px;{}\">",
                 entryId, isLast ? 0.0f : 20.0f,

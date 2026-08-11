@@ -3,7 +3,11 @@
 # .cpp files each test file needs, not main.cpp or anything network-related
 # (Server, SessionRegistry, ...), since none of what's tested here touches
 # the network layer at all. Keeping this separate avoids any risk of a test
-# harness change affecting how the real server binary builds.
+# harness change affecting how the real server binary builds. ServerStats.hpp
+# and IpFilter.hpp are the two exceptions living under lumina/net/ that DO
+# get linked in here -- both are pure data/logic with zero uWS dependency
+# (see either header's own doc comment), unlike Server.hpp/SessionRegistry.hpp
+# themselves, which stay untested here and get verified live instead.
 find_package(Catch2 CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
@@ -18,6 +22,8 @@ add_executable(lumina_tests
     WidgetSmokeTests.cpp
     BuilderTests.cpp
     EventBindingTests.cpp
+    EventRouterTests.cpp
+    ConfigLoaderTests.cpp
     LiveChartTests.cpp
     LogPanelTests.cpp
     NotificationCenterTests.cpp
@@ -33,9 +39,20 @@ add_executable(lumina_tests
     AutocompleteTests.cpp
     FileUploadTests.cpp
     SplitterTests.cpp
+    TagInputTests.cpp
+    SortableListTests.cpp
+    AlertTests.cpp
+    ComboboxTests.cpp
+    ResponsiveTests.cpp
+    ServerStatsTests.cpp
+    IpFilterTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/net/IpFilter.cpp
+    ${CMAKE_SOURCE_DIR}/src/config/ConfigLoader.cpp
+    ${CMAKE_SOURCE_DIR}/src/config/ServerConfig.cpp
     ${CMAKE_SOURCE_DIR}/src/core/VNode.cpp
     ${CMAKE_SOURCE_DIR}/src/core/Diff.cpp
     ${CMAKE_SOURCE_DIR}/src/core/EventRouter.cpp
+    ${CMAKE_SOURCE_DIR}/src/util/Logger.cpp
     ${CMAKE_SOURCE_DIR}/src/style/Attributes.cpp
     ${CMAKE_SOURCE_DIR}/src/style/Style.cpp
     ${CMAKE_SOURCE_DIR}/src/style/Presets.cpp
@@ -60,9 +77,14 @@ add_executable(lumina_tests
     ${CMAKE_SOURCE_DIR}/src/widgets/Autocomplete.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/FileUpload.cpp
     ${CMAKE_SOURCE_DIR}/src/widgets/Splitter.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/TagInput.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/SortableList.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Alert.cpp
+    ${CMAKE_SOURCE_DIR}/src/widgets/Combobox.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Row.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Column.cpp
     ${CMAKE_SOURCE_DIR}/src/layouts/Card.cpp
+    ${CMAKE_SOURCE_DIR}/src/layouts/Responsive.cpp
 )
 
 target_include_directories(lumina_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
